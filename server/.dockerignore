@@ -1,0 +1,6 @@
+**
+!MotionCam.Server.csproj
+!Program.cs
+!appsettings.json
+!wwwroot/
+!wwwroot/**

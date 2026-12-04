@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>دوربین حرکت | مرکز فرماندهی و پایش</title>
+  <link rel="stylesheet" href="/site.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-ring"><span class="logo-dot"></span></div>
+      <div>
+        <strong>دوربین حرکت</strong>
+        <small>سامانهٔ متمرکز پایش تصویر و مدیریت کاربران</small>
+      </div>
+    </div>
+
+    <div id="session" class="session-bar" hidden>
+      <div class="user-pill">
+        <span id="roleBadge" class="role-badge"></span>
+        <strong id="who"></strong>
+      </div>
+      <button id="changePassBtn" class="btn ghost sm" type="button">تغییر رمز</button>
+      <button id="logout" class="btn danger-ghost sm" type="button">خروج</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <a id="downloadApk" class="btn secondary" href="/downloads/MotionCam.apk" download hidden>دانلود برنامهٔ اندروید (APK)</a>
+    <div id="message" class="toast" role="status" hidden></div>
+
+    <!-- بخش ورود -->
+    <section id="auth" class="auth-wrap">
+      <div class="card auth-card">
+        <div class="eyebrow">مرکز کنترل امن</div>
+        <h1>ورود به پنل پایش</h1>
+        <p class="subtitle">برای مشاهدهٔ زندهٔ دوربین‌ها یا مدیریت کاربران وارد حساب خود شوید. ساخت حساب جدید فقط توسط سوپر ادمین انجام می‌شود.</p>
+        <form id="authForm">
+          <label>نام کاربری
+            <input id="username" dir="ltr" autocomplete="username" required minlength="3" maxlength="64" placeholder="admin">
+          </label>
+          <label>رمز عبور
+            <input id="password" dir="ltr" type="password" autocomplete="current-password" required minlength="6" maxlength="256" placeholder="••••••••">
+          </label>
+          <button type="submit" class="btn primary full">ورود به سامانه</button>
+        </form>
+        <div class="auth-hint">
+          <span>برای دریافت حساب کاربری با مدیر سامانه تماس بگیرید.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- داشبورد اصلی -->
+    <section id="dashboard" hidden>
+      <!-- نوار آمار -->
+      <div class="stats-grid">
+        <div class="stat-card">
+          <span class="stat-label">کل دوربین‌های من</span>
+          <strong id="statTotalCameras" class="stat-value">0</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">دوربین‌های آنلاین</span>
+          <strong id="statOnlineCameras" class="stat-value online-text">0</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">آدرس اتصال سرور (برای گوشی)</span>
+          <strong id="statServerUrl" class="stat-value ltr-code">-</strong>
+        </div>
+        <div id="statUsersCard" class="stat-card" hidden>
+          <span class="stat-label">کل کاربران سامانه</span>
+          <strong id="statTotalUsers" class="stat-value">0</strong>
+        </div>
+      </div>
+
+      <!-- تب‌های ناوبری (مخصوص سوپرادمین) -->
+      <div id="navTabs" class="tabs-bar" hidden>
+        <button type="button" id="tabCamerasBtn" class="tab-btn active">🎥 دوربین‌های من</button>
+        <button type="button" id="tabUsersBtn" class="tab-btn">👥 مدیریت کاربران (ویژه سوپر ادمین)</button>
+      </div>
+
+      <!-- نمای دوربین‌ها -->
+      <section id="camerasView">
+        <div class="pagehead">
+          <div>
+            <div class="eyebrow">پایش زندهٔ درخواستی</div>
+            <h2>دوربین‌های متصل به حساب شما</h2>
+            <p>تصویر دوربین فقط هنگام تماشای زنده ارسال می‌شود؛ بدون بیننده فقط ارتباط سبک وضعیت با سرور برقرار است.</p>
+          </div>
+          <div class="head-actions">
+            <button id="refreshBtn" class="btn secondary" type="button">↻ بروزرسانی</button>
+            <button id="newCamera" class="btn primary" type="button">＋ افزودن دوربین جدید</button>
+          </div>
+        </div>
+
+        <div class="camera-grid" id="cameras"></div>
+
+        <div id="empty" class="card empty-state" hidden>
+          <div class="empty-icon">📷</div>
+          <h3>هنوز دوربینی ثبت نکرده‌اید</h3>
+          <p>روی دکمهٔ «افزودن دوربین جدید» بزنید، سپس بارکد QR ساخته‌شده را در اپلیکیشن اندروید اسکن کنید تا تمام تنظیمات خودکار ست شوند.</p>
+        </div>
+      </section>
+
+      <!-- نمای مدیریت کاربران (سوپر ادمین) -->
+      <section id="adminView" hidden>
+        <form id="apkForm" class="card">
+          <h2>انتشار برنامهٔ اندروید</h2>
+          <label for="apkFile">فایل نصب APK (حداکثر ۱۲۸ مگابایت)</label>
+          <input id="apkFile" type="file" accept=".apk" required>
+          <button class="btn primary" type="submit">انتشار برای دانلود عمومی</button>
+          <p id="apkStatus" role="status"></p>
+        </form>
+        <div class="pagehead">
+          <div>
+            <div class="eyebrow">سطح دسترسی سوپر ادمین</div>
+            <h2>مدیریت حساب‌های کاربری</h2>
+            <p>فقط شما (سوپر ادمین) اجازهٔ ساخت کاربر جدید، مسدودسازی، بازنشانی رمز عبور یا حذف کاربران را دارید. حریم خصوصی تصویر دوربین هر کاربر برای خودش محفوظ است.</p>
+          </div>
+          <div class="head-actions">
+            <button id="newUserBtn" class="btn primary" type="button">＋ ساخت کاربر جدید</button>
+          </div>
+        </div>
+
+        <div class="card table-card">
+          <div class="table-toolbar">
+            <input id="userSearch" type="search" placeholder="جستجوی نام کاربری..." class="search-input">
+          </div>
+          <div class="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>شناسه</th>
+                  <th>نام کاربری</th>
+                  <th>نقش</th>
+                  <th>وضعیت حساب</th>
+                  <th>دوربین‌ها (آنلاین)</th>
+                  <th>عملیات مدیریتی</th>
+                </tr>
+              </thead>
+              <tbody id="users"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- دیالوگ افزودن دوربین -->
+    <dialog id="cameraDialog">
+      <div class="dialog">
+        <div class="dialog-head">
+          <h3>افزودن دوربین جدید</h3>
+        </div>
+        <form id="cameraForm">
+          <label>نام دوربین (در پنل و گوشی نمایش داده می‌شود)
+            <input id="cameraName" maxlength="80" required placeholder="مثلاً دوربین ورودی پارکینگ">
+          </label>
+          <label>آدرس سرور برای درج در QR Code (قابل ویرایش در صورت داشتن IP/دامنه خاص)
+            <input id="cameraServerUrl" dir="ltr" required placeholder="https://camera.example.com:8444">
+          </label>
+          <small class="field-hint">گوشی باید به این آدرس HTTPS با گواهی معتبر دسترسی داشته باشد. آدرس localhost برای گوشی قابل استفاده نیست.</small>
+          <div class="row dialog-actions">
+            <button type="submit" class="btn primary">ساخت کلید و QR Code</button>
+            <button type="button" class="btn secondary" id="cancelCamera">انصراف</button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+
+    <!-- دیالوگ نمایش کلید و QR Code -->
+    <dialog id="pairDialog">
+      <div class="dialog pair-dialog">
+        <div class="dialog-head">
+          <h3>بارکد و کلید اتصال دوربین</h3>
+        </div>
+        <p class="warn-note">این کلید امنیتی فقط همین یک‌بار نمایش داده می‌شود. در اپلیکیشن اندروید به تب <strong>«هشدار و زنده»</strong> بروید و دکمهٔ <strong>«اسکن QR کد»</strong> را بزنید.</p>
+
+        <div id="qrContainer" class="qr-box" title="با اپلیکیشن اندروید اسکن کنید"></div>
+
+        <label>آدرس سرور (برای تغییر لحظه‌ای آدرس داخل QR کد ویرایش کنید)
+          <div class="input-group">
+            <input id="pairServerUrl" dir="ltr">
+            <button type="button" id="updateQrUrl" class="btn secondary sm">بروزرسانی QR</button>
+          </div>
+        </label>
+
+        <label>نام دوربین
+          <input id="pairCameraName" readonly>
+        </label>
+
+        <label>کلید اختصاصی ۶۴ کاراکتری
+          <input id="pairToken" dir="ltr" readonly class="code-input">
+        </label>
+
+        <div class="row dialog-actions">
+          <button id="copyToken" type="button" class="btn secondary">کپی کلید</button>
+          <button id="copyAllConfig" type="button" class="btn secondary">کپی بستهٔ کامل (JSON)</button>
+          <button id="closePair" type="button" class="btn primary">انجام شد / بستن</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- دیالوگ ساخت کاربر توسط سوپرادمین -->
+    <dialog id="userDialog">
+      <div class="dialog">
+        <div class="dialog-head">
+          <h3>ساخت حساب کاربری جدید</h3>
+        </div>
+        <form id="userForm">
+          <label>نام کاربری (حروف انگلیسی و اعداد)
+            <input id="newUsername" dir="ltr" required minlength="3" maxlength="64" placeholder="مثلاً operator1">
+          </label>
+          <label>رمز عبور اولیه (حداقل ۶ کاراکتر)
+            <input id="newUserPassword" dir="ltr" type="password" required minlength="6" maxlength="256" placeholder="حداقل ۶ کاراکتر">
+          </label>
+          <div class="row dialog-actions">
+            <button type="submit" class="btn primary">ایجاد کاربر</button>
+            <button type="button" class="btn secondary" id="cancelUser">انصراف</button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+
+    <!-- دیالوگ تغییر رمز عبور کاربر توسط سوپرادمین -->
+    <dialog id="resetPassDialog">
+      <div class="dialog">
+        <div class="dialog-head">
+          <h3 id="resetPassTitle">بازنشانی رمز عبور کاربر</h3>
+        </div>
+        <form id="resetPassForm">
+          <input type="hidden" id="resetUserId">
+          <label>رمز عبور جدید (حداقل ۶ کاراکتر)
+            <input id="resetUserPassword" dir="ltr" type="password" required minlength="6" maxlength="256" placeholder="رمز عبور جدید">
+          </label>
+          <div class="row dialog-actions">
+            <button type="submit" class="btn primary">ذخیرهٔ رمز جدید</button>
+            <button type="button" class="btn secondary" id="cancelResetPass">انصراف</button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+
+    <!-- دیالوگ تغییر رمز عبور خود کاربر/ادمین -->
+    <dialog id="myPassDialog">
+      <div class="dialog">
+        <div class="dialog-head">
+          <h3>تغییر رمز عبور حساب من</h3>
+        </div>
+        <form id="myPassForm">
+          <label>رمز عبور فعلی
+            <input id="currentPassInput" dir="ltr" type="password" required minlength="6" maxlength="256">
+          </label>
+          <label>رمز عبور جدید (حداقل ۶ کاراکتر)
+            <input id="newPassInput" dir="ltr" type="password" required minlength="6" maxlength="256">
+          </label>
+          <div class="row dialog-actions">
+            <button type="submit" class="btn primary">بروزرسانی رمز</button>
+            <button type="button" class="btn secondary" id="cancelMyPass">انصراف</button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+  </main>
+
+  <script src="/site.js" defer></script>
+</body>
+</html>

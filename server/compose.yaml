@@ -1,0 +1,17 @@
+services:
+  backend:
+    image: motioncam-backend:local
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-5080}:5080"
+    environment:
+      AllowRemoteHttp: "${ALLOW_REMOTE_HTTP:-false}"
+      MOTIONCAM_ADMIN_USER: "${MOTIONCAM_ADMIN_USER:-admin}"
+      MOTIONCAM_ADMIN_PASSWORD: "${MOTIONCAM_ADMIN_PASSWORD:?Set the initial administrator password in .env}"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+    volumes:
+      - motioncam-data:/app/data
+
+volumes:
+  motioncam-data:

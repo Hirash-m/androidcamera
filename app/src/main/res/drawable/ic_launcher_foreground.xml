@@ -1,0 +1,33 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- بدنه دوربین -->
+    <path
+        android:fillColor="#182638"
+        android:pathData="M26,34h42c4.4,0 8,3.6 8,8v24c0,4.4 -3.6,8 -8,8H26c-4.4,0 -8,-3.6 -8,-8V42c0,-4.4 3.6,-8 8,-8z"/>
+    <!-- لنز بیرونی -->
+    <path
+        android:fillColor="#42DFC0"
+        android:pathData="M47,54m-13,0a13,13 0,1 1,26 0a13,13 0,1 1,-26 0"/>
+    <!-- لنز داخلی -->
+    <path
+        android:fillColor="#0C1523"
+        android:pathData="M47,54m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0"/>
+    <!-- چراغ وضعیت / سنسور حرکت -->
+    <path
+        android:fillColor="#FF6B6B"
+        android:pathData="M28,43m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0"/>
+    <!-- موج‌های رادار تشخیص حرکت -->
+    <path
+        android:strokeColor="#42DFC0"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M78,43 A16,16 0 0,1 78,65"/>
+    <path
+        android:strokeColor="#42DFC0"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M86,36 A26,26 0 0,1 86,72"/>
+</vector>
