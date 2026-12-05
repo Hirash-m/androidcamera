@@ -1,6 +1,9 @@
-**
-!MotionCam.Server.csproj
-!Program.cs
-!appsettings.json
-!wwwroot/
-!wwwroot/**
+node_modules
+data
+obj
+bin
+.git
+.env
+.env.*
+!.env.example
+*.log

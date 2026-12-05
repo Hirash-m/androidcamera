@@ -1,5 +1,6 @@
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import QRCode from 'qrcode';
 import {
@@ -198,7 +199,12 @@ export function createMotionCamApp(options: MotionCamAppOptions = {}) {
   const allowRemoteHttp =
     options.allowRemoteHttp ??
     (env.ALLOW_REMOTE_HTTP?.toLowerCase() === 'true' || env.ALLOW_REMOTE_HTTP === '1');
-  const staticDir = options.staticDir ?? path.resolve(process.cwd(), 'server', 'wwwroot');
+  const defaultStaticDir = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    '..',
+    'wwwroot',
+  );
+  const staticDir = options.staticDir ?? defaultStaticDir;
   const now = options.now ?? (() => Math.floor(Date.now() / 1000));
 
   const store = new MotionCamStore(env);

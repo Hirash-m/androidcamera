@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { createMotionCamApp } from './src/server/app.ts';
+import { createMotionCamApp } from './server/src/app.ts';
 
 const PORT = 3000;
 const HOST = '0.0.0.0';

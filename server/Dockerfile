@@ -1,14 +1,20 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
-WORKDIR /src
-COPY MotionCam.Server.csproj ./
-RUN dotnet restore
-COPY . .
-RUN dotnet publish -c Release --no-restore -o /out /p:UseAppHost=false
-
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM node:22-alpine AS build
 WORKDIR /app
-COPY --from=build /out/ ./
-RUN mkdir -p data && chown app:app data
-USER app
+COPY package.json package-lock.json* ./
+RUN npm install --include=dev --no-audit --no-fund
+COPY . .
+RUN npm run build && npm prune --omit=dev
+
+FROM node:22-alpine
+WORKDIR /app
+COPY --from=build /app/package.json ./
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/server.ts ./server.ts
+COPY --from=build /app/src ./src
+COPY --from=build /app/wwwroot ./wwwroot
+RUN mkdir -p data && chown -R node:node /app
+USER node
+ENV NODE_ENV=production
+ENV PORT=5080
 EXPOSE 5080
-ENTRYPOINT ["dotnet", "MotionCam.Server.dll"]
+CMD ["node", "--import", "tsx", "server.ts"]

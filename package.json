@@ -8,7 +8,7 @@
     "build": "tsc --noEmit",
     "start": "node server.ts",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/server/app.test.ts"
+    "test": "tsx --test server/src/app.test.ts"
   },
   "dependencies": {
     "dotenv": "^16.4.7",

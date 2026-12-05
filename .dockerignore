@@ -1,0 +1,16 @@
+.git
+.gradle
+app
+build
+.build-outputs
+gradle
+node_modules
+server/node_modules
+server/data
+server/obj
+server/bin
+.env
+.env.*
+!.env.example
+*.apk
+*.log

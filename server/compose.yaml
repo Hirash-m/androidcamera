@@ -6,10 +6,10 @@ services:
     ports:
       - "127.0.0.1:${BACKEND_PORT:-5080}:5080"
     environment:
-      AllowRemoteHttp: "${ALLOW_REMOTE_HTTP:-false}"
+      ALLOW_REMOTE_HTTP: "${ALLOW_REMOTE_HTTP:-false}"
       MOTIONCAM_ADMIN_USER: "${MOTIONCAM_ADMIN_USER:-admin}"
-      MOTIONCAM_ADMIN_PASSWORD: "${MOTIONCAM_ADMIN_PASSWORD:?Set the initial administrator password in .env}"
-      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      MOTIONCAM_ADMIN_PASSWORD: "${MOTIONCAM_ADMIN_PASSWORD:-}"
+      PORT: "5080"
     volumes:
       - motioncam-data:/app/data
 
