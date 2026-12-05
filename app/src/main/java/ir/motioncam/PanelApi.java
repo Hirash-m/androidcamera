@@ -57,7 +57,12 @@ final class PanelApi {
         byte[] bytes=payload==null?null:payload.toString().getBytes(StandardCharsets.UTF_8);
         return new String(exchange(path,bytes==null?null:new ByteArrayInputStream(bytes),bytes==null?0:bytes.length,"application/json",null),StandardCharsets.UTF_8);
     }
-    void token()throws Exception{csrf=new JSONObject(json("/api/csrf",null)).getString("token");}
+    void token()throws Exception{csrfInfo();}
+    JSONObject csrfInfo()throws Exception{
+        JSONObject info=new JSONObject(json("/api/csrf",null));
+        csrf=info.getString("token");
+        return info;
+    }
     static JSONObject fields(Object... pairs){
         JSONObject object=new JSONObject();
         try{for(int index=0;index<pairs.length;index+=2)object.put((String)pairs[index],pairs[index+1]);}

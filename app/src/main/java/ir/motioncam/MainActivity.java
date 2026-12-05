@@ -7,10 +7,9 @@ import android.content.pm.*;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
 import android.os.*;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.view.*;
 import android.widget.*;
 import androidx.core.content.ContextCompat;
@@ -22,12 +21,15 @@ import java.util.*;
 public final class MainActivity extends Activity {
     private SharedPreferences settings;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private UiKit ui;
     private LinearLayout content, root, navBar;
+    private LinearLayout statusBox;
+    private View statusDot, storageBarFill;
     private TextView status, storage, smsStatus, streamStatusView, streamUrlsView, fingerprintView, relayStatusView;
     private TextView cameraTitle, relayNameView;
     private Button start, stop, previewBtn;
     private RegionView region;
-    private int page, ink, muted, surface, background, accent, danger;
+    private int page, alertTab;
     private boolean dark;
     private boolean requestingPermissions;
     private boolean resumed;
@@ -44,7 +46,10 @@ public final class MainActivity extends Activity {
             wasMonitoring = MonitorService.monitoring;
             for (View view : monitoringLockedViews) view.setEnabled(!MonitorService.monitoring);
             SharedPreferences state = getSharedPreferences("state", MODE_PRIVATE);
-            if (status != null) status.setText(state.getString("status", "پایش متوقف است"));
+            if (status != null) {
+                status.setText(state.getString("status", "پایش متوقف است"));
+                updateStatusVisual();
+            }
             if (start != null) {
                 start.setEnabled(!MonitorService.monitoring);
                 start.setAlpha(MonitorService.monitoring ? 0.45f : 1f);
@@ -56,7 +61,10 @@ public final class MainActivity extends Activity {
             if (previewBtn != null) {
                 previewBtn.setVisibility(MonitorService.active ? View.GONE : View.VISIBLE);
             }
-            if (storage != null) storage.setText(storageText());
+            if (storage != null) {
+                storage.setText(storageText());
+                updateStorageBar();
+            }
             if (smsStatus != null) smsStatus.setText(state.getString("smsStatus", "هنوز هشداری ارسال نشده است"));
             if (streamStatusView != null) streamStatusView.setText(state.getString("streamStatus", "پخش زنده غیرفعال است"));
             if (relayStatusView != null) relayStatusView.setText(state.getString("relayStatus", "اتصال سرور متوقف است"));
@@ -82,81 +90,109 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         settings = getSharedPreferences("settings", MODE_PRIVATE);
         page = state == null ? 0 : state.getInt("page", 0);
+        alertTab = state == null ? 0 : state.getInt("alertTab", 0);
         build();
     }
 
     private void build() {
         dark = settings.getBoolean("dark", true);
-        setTheme(dark ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
-        ink = Color.parseColor(dark ? "#E7EEF8" : "#172C42");
-        muted = Color.parseColor(dark ? "#A7B6CB" : "#526780");
-        surface = Color.parseColor(dark ? "#182638" : "#FFFFFF");
-        background = Color.parseColor(dark ? "#0C1523" : "#EEF3F9");
-        accent = Color.parseColor(dark ? "#42DFC0" : "#007E72");
-        danger = Color.parseColor(dark ? "#FF6B6B" : "#D63031");
+        ui = new UiKit(this, dark);
 
-        root = column();
-        root.setBackgroundColor(background);
-        root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        root = ui.column();
+        ui.styleWindow(this, root);
         setContentView(root);
 
-        getWindow().setStatusBarColor(background);
-        getWindow().setNavigationBarColor(surface);
-        getWindow().getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        root.setOnApplyWindowInsetsListener((v, insets) -> {
-            if (Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets b = insets.getInsets(WindowInsets.Type.systemBars());
-                v.setPadding(b.left, b.top, b.right, b.bottom);
-            } else {
-                v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                        insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
-            }
-            return insets;
-        });
+        // Compact brand top bar
+        LinearLayout topBar = ui.row();
+        topBar.setBackgroundColor(ui.surface);
+        topBar.setPadding(ui.dp(16), ui.dp(10), ui.dp(16), ui.dp(10));
+        root.addView(topBar, new LinearLayout.LayoutParams(-1, -2));
 
-        LinearLayout heading = column();
-        heading.setPadding(dp(22), dp(12), dp(22), dp(8));
-        root.addView(heading);
-        label(heading, "دوربین حرکت", 26).setTypeface(null, Typeface.BOLD);
+        LinearLayout brandCol = ui.column();
+        TextView appTitle = new TextView(this);
+        appTitle.setText("دوربین حرکت");
+        appTitle.setTextSize(18);
+        appTitle.setTextColor(ui.ink);
+        appTitle.setTypeface(null, Typeface.BOLD);
+        brandCol.addView(appTitle);
+
         String version = "";
-        try { version = " • نسخهٔ " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+        try { version = "نسخهٔ " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
         catch (PackageManager.NameNotFoundException ignored) {}
-        label(heading, "پایش هوشمند، پخش زندهٔ درخواستی و هشدار فوری" + version, 12).setTextColor(muted);
+        TextView appSub = new TextView(this);
+        appSub.setText(version.isEmpty() ? "پایش هوشمند و پخش زنده" : "پایش هوشمند • " + version);
+        appSub.setTextSize(11);
+        appSub.setTextColor(ui.muted);
+        brandCol.addView(appSub);
+        topBar.addView(brandCol, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        Button themeBtn = ui.compactButton(topBar, dark ? "روشن" : "تاریک", UiKit.ROLE_GHOST, () -> {
+            settings.edit().putBoolean("dark", !dark).apply();
+            recreate();
+        });
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-2, ui.dp(36));
+        tlp.setMarginEnd(ui.dp(8));
+        themeBtn.setLayoutParams(tlp);
+
+        Button panelBtn = ui.compactButton(topBar, "پنل سرور", UiKit.ROLE_PRIMARY,
+                () -> startActivity(new Intent(this, PanelActivity.class)));
+        panelBtn.setLayoutParams(new LinearLayout.LayoutParams(-2, ui.dp(36)));
+
+        View topBorder = new View(this);
+        topBorder.setBackgroundColor(ui.border);
+        root.addView(topBorder, new LinearLayout.LayoutParams(-1, Math.max(1, ui.dp(1))));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        content = column();
-        content.setPadding(dp(18), dp(8), dp(18), dp(20));
+        content = ui.column();
+        content.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(22));
         scroll.addView(content);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        navBar = new LinearLayout(this);
-        navBar.setPadding(dp(8), dp(6), dp(8), dp(6));
-        navBar.setBackgroundColor(surface);
-        root.addView(navBar);
+        View navBorder = new View(this);
+        navBorder.setBackgroundColor(ui.border);
+        root.addView(navBorder, new LinearLayout.LayoutParams(-1, Math.max(1, ui.dp(1))));
 
-        String[] tabs = {"خانه", "ویدیوها", "محدوده", "هشدار و زنده", "تنظیمات"};
+        navBar = ui.row();
+        navBar.setBackgroundColor(ui.surface);
+        navBar.setPadding(ui.dp(4), 0, ui.dp(4), ui.dp(4));
+        root.addView(navBar, new LinearLayout.LayoutParams(-1, -2));
+
+        String[] tabs = {"خانه", "ویدیوها", "محدوده", "اتصال و هشدار", "تنظیمات"};
         for (int i = 0; i < tabs.length; i++) {
             final int index = i;
-            Button b = new Button(this);
-            b.setText(tabs[i]);
-            b.setTextSize(12);
-            b.setAllCaps(false);
-            b.setPadding(0, 0, 0, 0);
-            b.setMinWidth(0);
-            b.setMinimumWidth(0);
-            b.setStateListAnimator(null);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(46), 1);
-            lp.setMargins(dp(3), 0, dp(3), 0);
-            navBar.addView(b, lp);
-            b.setOnClickListener(v -> showPage(index));
+            LinearLayout tabItem = ui.column();
+            tabItem.setGravity(Gravity.CENTER_HORIZONTAL);
+            tabItem.setMinimumHeight(ui.dp(52));
+            tabItem.setClickable(true);
+            tabItem.setFocusable(true);
+
+            View indicator = new View(this);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(ui.dp(28), ui.dp(3));
+            ilp.bottomMargin = ui.dp(8);
+            tabItem.addView(indicator, ilp);
+
+            TextView tabLabel = new TextView(this);
+            tabLabel.setText(tabs[i]);
+            tabLabel.setTextSize(11);
+            tabLabel.setSingleLine(true);
+            tabLabel.setEllipsize(TextUtils.TruncateAt.END);
+            tabLabel.setGravity(Gravity.CENTER);
+            tabLabel.setPadding(ui.dp(2), ui.dp(2), ui.dp(2), ui.dp(8));
+            tabItem.addView(tabLabel, new LinearLayout.LayoutParams(-1, -2));
+
+            tabItem.setOnClickListener(v -> showPage(index));
+            navBar.addView(tabItem, new LinearLayout.LayoutParams(0, -2, 1f));
         }
         showPage(page);
     }
 
     private void showPage(int target) {
         page = target;
-        status = null; storage = null; smsStatus = null; streamStatusView = null; streamUrlsView = null; fingerprintView = null; relayStatusView = null; cameraTitle = null; relayNameView = null;
+        statusBox = null; statusDot = null; storageBarFill = null;
+        status = null; storage = null; smsStatus = null; streamStatusView = null;
+        streamUrlsView = null; fingerprintView = null; relayStatusView = null;
+        cameraTitle = null; relayNameView = null;
         start = null; stop = null; previewBtn = null; region = null;
         monitoringLockedViews.clear();
 
@@ -173,14 +209,13 @@ public final class MainActivity extends Activity {
 
         content.removeAllViews();
         for (int i = 0; i < navBar.getChildCount(); i++) {
-            Button b = (Button) navBar.getChildAt(i);
+            LinearLayout tabItem = (LinearLayout) navBar.getChildAt(i);
+            View indicator = tabItem.getChildAt(0);
+            TextView tabLabel = (TextView) tabItem.getChildAt(1);
             boolean selected = (i == page);
-            GradientDrawable tabBg = new GradientDrawable();
-            tabBg.setCornerRadius(dp(14));
-            tabBg.setColor(selected ? (dark ? 0x2642DFC0 : 0x22007E72) : Color.TRANSPARENT);
-            b.setBackground(tabBg);
-            b.setTextColor(selected ? accent : muted);
-            b.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
+            indicator.setBackground(ui.roundedBg(selected ? ui.accent : Color.TRANSPARENT, 0, 2));
+            tabLabel.setTextColor(selected ? ui.accent : ui.muted);
+            tabLabel.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
         }
 
         switch (page) {
@@ -192,41 +227,51 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void home() {
-        String displayName = settings.getString("cameraName", "").trim();
-        LinearLayout hero = card(displayName.isEmpty() ? "مرکز پایش و پیش‌نمایش" : displayName);
-        cameraTitle = (TextView) hero.getChildAt(0);
-        styledButton(hero, "پنل سرور و دوربین‌های من", 1, () -> startActivity(new android.content.Intent(this, PanelActivity.class)));
-        status = label(hero, getSharedPreferences("state", MODE_PRIVATE).getString("status", "پایش متوقف است"), 19);
-        status.setTextColor(accent);
-        status.setTypeface(null, Typeface.BOLD);
+    private void updateStatusVisual() {
+        if (statusBox == null || statusDot == null) return;
+        int tint = MonitorService.monitoring ? ui.success : (MonitorService.active ? ui.warning : ui.muted);
+        int fill = MonitorService.monitoring ? ui.accentSoft : ui.surfaceAlt;
+        statusBox.setBackground(ui.roundedBg(fill, tint, 12));
+        statusDot.setBackground(ui.roundedBg(tint, 0, 5));
+    }
 
-        label(hero, "تصویر زندهٔ دوربین و محدودهٔ پایش", 14).setTextColor(muted);
+    private void home() {
+        SharedPreferences state = getSharedPreferences("state", MODE_PRIVATE);
+        String currentStatus = state.getString("status", "پایش متوقف است");
+        statusBox = ui.statusBanner(content, currentStatus,
+                MonitorService.monitoring ? ui.success : (MonitorService.active ? ui.warning : ui.muted),
+                MonitorService.monitoring ? ui.accentSoft : ui.surfaceAlt);
+        statusDot = statusBox.getChildAt(0);
+        status = (TextView) statusBox.getChildAt(1);
+
+        String displayName = settings.getString("cameraName", "").trim();
+        LinearLayout hero = ui.card(content, displayName.isEmpty() ? "مرکز پایش و پیش‌نمایش" : displayName);
+        cameraTitle = (TextView) hero.getChildAt(0);
 
         region = new RegionView(this, settings);
         region.setEditable(false);
         LinearLayout.LayoutParams rParams = new LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT);
-        rParams.topMargin = dp(6);
-        rParams.bottomMargin = dp(10);
+        rParams.topMargin = ui.dp(2);
+        rParams.bottomMargin = ui.dp(10);
         hero.addView(region, rParams);
 
-        previewBtn = styledButton(hero, "نمایش تصویر دوربین (پیش‌نمایش)", 0, () -> {
+        previewBtn = ui.button(hero, "نمایش تصویر دوربین (پیش‌نمایش)", UiKit.ROLE_SECONDARY, () -> {
             if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-                requestingPermissions = true; requestPermissions(new String[]{Manifest.permission.CAMERA}, 12);
+                requestingPermissions = true;
+                requestPermissions(new String[]{Manifest.permission.CAMERA}, 12);
             } else {
                 ensurePreviewService();
             }
         });
         if (MonitorService.active) previewBtn.setVisibility(View.GONE);
 
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout actions = ui.row();
         LinearLayout.LayoutParams actParams = new LinearLayout.LayoutParams(-1, -2);
-        actParams.topMargin = dp(8);
+        actParams.topMargin = ui.dp(2);
         hero.addView(actions, actParams);
 
-        start = rowButton(actions, "شروع پایش", 1, this::requestStart);
-        stop = rowButton(actions, "توقف و ذخیره", 2, () -> {
+        start = ui.rowButton(actions, "شروع پایش", UiKit.ROLE_PRIMARY, this::requestStart);
+        stop = ui.rowButton(actions, "توقف و ذخیره", UiKit.ROLE_DANGER, () -> {
             restartPreviewAfterStop = MonitorService.monitoring;
             startService(new Intent(this, MonitorService.class).setAction(MonitorService.STOP));
         });
@@ -235,23 +280,63 @@ public final class MainActivity extends Activity {
         stop.setEnabled(MonitorService.active);
         stop.setAlpha(MonitorService.active ? 1f : 0.45f);
 
-        label(hero, "برای تعیین محدودهٔ تشخیص، تب «محدوده» را باز کنید.", 13).setTextColor(muted);
-        durationInput(hero, "فرصت خروج قبل از شروع پایش (ثانیه)", "armSeconds", 0, 15, true);
-        label(hero, "در زمان فرصت خروج، ضبط و پیامک شروع نمی‌شوند.", 13).setTextColor(muted);
+        ui.divider(hero);
+        inlineDurationInput(hero, "فرصت خروج قبل از شروع پایش (ثانیه)", "armSeconds", 0, 15, true);
+        ui.text(hero, "در زمان فرصت خروج، ضبط و پیامک شروع نمی‌شوند. برای تغییر ناحیهٔ فعال به تب «محدوده» بروید.", 12, false, ui.muted);
 
-        LinearLayout summary = card("تنظیمات فعال");
-        String streamInfo = settings.getBoolean("streamEnabled", false)
-                ? "پخش زنده: روشن (پورت " + settings.getInt("streamPort", 8443) + ")"
-                : "پخش زنده: خاموش";
-        label(summary, (settings.getBoolean("front", false) ? "دوربین جلو" : "دوربین عقب")
-                + " • " + settings.getInt("fps", 15) + " فریم در ثانیه\n"
-                + (settings.getBoolean("audio", true) ? "ضبط صدا روشن" : "ضبط صدا خاموش")
-                + " • ادامهٔ ضبط: " + settings.getInt("tailSeconds", 10) + " ثانیه\n"
-                + "فرصت خروج: " + settings.getInt("armSeconds", 15) + " ثانیه • " + streamInfo, 15);
+        // 4-metric telemetry strip
+        boolean relayReady = settings.getBoolean("relayEnabled", false) && !settings.getString("relayUrl", "").isEmpty();
+        ui.metricStrip(content,
+                new String[]{"دوربین", "نرخ فریم", "صدا", "سرور"},
+                new String[]{
+                        settings.getBoolean("front", false) ? "جلو" : "عقب",
+                        settings.getInt("fps", 15) + " fps",
+                        settings.getBoolean("audio", true) ? "روشن" : "خاموش",
+                        relayReady ? "فعال" : "خاموش"
+                });
+
         if (settings.getBoolean("diagnostic", false)) {
-            label(summary, "حالت آزمایش فعال است؛ فیلم و پیامک تولید نمی‌شود.", 14).setTextColor(danger);
+            ui.statusBanner(content, "حالت آزمایشی فعال است؛ فیلم و پیامک ذخیره و ارسال نمی‌شود.", ui.danger, ui.dangerSoft);
         }
-        storage = label(card("فضای ذخیره‌سازی"), storageText(), 15);
+
+        // Storage card with live usage progress bar
+        LinearLayout storageCard = ui.card(content, "فضای ذخیره‌سازی");
+        addStorageMeter(storageCard);
+    }
+
+    private void addStorageMeter(LinearLayout card) {
+        FrameLayout track = new FrameLayout(this);
+        track.setBackground(ui.roundedBg(ui.surfaceAlt, ui.border, 6));
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, ui.dp(10));
+        tlp.bottomMargin = ui.dp(10);
+        card.addView(track, tlp);
+
+        storageBarFill = new View(this);
+        storageBarFill.setBackground(ui.roundedBg(ui.accent, 0, 6));
+        track.addView(storageBarFill, new FrameLayout.LayoutParams(0, -1));
+
+        storage = ui.text(card, storageText(), 13, false, ui.muted);
+        track.post(this::updateStorageBar);
+    }
+
+    private void updateStorageBar() {
+        if (storageBarFill == null || !(storageBarFill.getParent() instanceof View)) return;
+        View track = (View) storageBarFill.getParent();
+        int width = track.getWidth();
+        if (width <= 0) return;
+        File dir = ClipStore.directory(this);
+        File volume = dir.exists() ? dir : dir.getParentFile();
+        if (volume == null || volume.getTotalSpace() <= 0) return;
+        long total = volume.getTotalSpace();
+        long free = volume.getUsableSpace();
+        float usedRatio = Math.max(0.03f, Math.min(1f, (float) (total - free) / (float) total));
+        ViewGroup.LayoutParams lp = storageBarFill.getLayoutParams();
+        lp.width = Math.max(ui.dp(8), Math.round(width * usedRatio));
+        storageBarFill.setLayoutParams(lp);
+        long freeMb = free / 1048576L;
+        int reserveMb = settings.getInt("reserveMb", 1024);
+        int barColor = freeMb < reserveMb ? ui.danger : (usedRatio > 0.85f ? ui.warning : ui.accent);
+        storageBarFill.setBackground(ui.roundedBg(barColor, 0, 6));
     }
 
     private String storageText() {
@@ -259,7 +344,7 @@ public final class MainActivity extends Activity {
         File volume = dir.exists() ? dir : dir.getParentFile();
         if (volume == null) return "فضای ذخیره‌سازی در دسترس نیست";
         return String.format(Locale.getDefault(),
-                "آزاد: %.2f از %.2f گیگابایت\nحداقل فضای آزاد: %d مگابایت • حذف قدیمی‌ها: %s",
+                "آزاد: %.2f از %.2f گیگابایت  •  حداقل فضای آزاد: %d مگابایت  •  پاک‌سازی خودکار: %s",
                 volume.getUsableSpace() / 1073741824.0,
                 volume.getTotalSpace() / 1073741824.0,
                 settings.getInt("reserveMb", 1024),
@@ -275,28 +360,56 @@ public final class MainActivity extends Activity {
     private void videos() {
         signature = clipSignature();
         File[] files = ClipStore.list(this);
-        label(content, "آرشیو ویدیوها", 24).setTypeface(null, Typeface.BOLD);
-        label(content, files.length + " کلیپ ذخیره‌شده", 14).setTextColor(muted);
+        long totalBytes = 0;
+        for (File f : files) totalBytes += f.length();
+
+        LinearLayout headerRow = ui.row();
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(-1, -2);
+        hlp.bottomMargin = ui.dp(12);
+        content.addView(headerRow, hlp);
+
+        LinearLayout titleCol = ui.column();
+        TextView heading = ui.text(titleCol, "آرشیو ویدیوها", 20, true, ui.ink);
+        ((LinearLayout.LayoutParams) heading.getLayoutParams()).bottomMargin = ui.dp(2);
+        ui.text(titleCol, String.format(Locale.getDefault(), "%d کلیپ • %.1f مگابایت", files.length, totalBytes / 1048576.0), 12, false, ui.muted);
+        headerRow.addView(titleCol, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        if (files.length > 0) {
+            ui.compactButton(headerRow, "حذف همه", UiKit.ROLE_DANGER, () -> new AlertDialog.Builder(this)
+                    .setTitle("حذف همهٔ کلیپ‌ها؟")
+                    .setMessage("تمام " + files.length + " ویدیوی ذخیره‌شده روی گوشی برای همیشه حذف می‌شوند.")
+                    .setNegativeButton("انصراف", null)
+                    .setPositiveButton("حذف همه", (d, w) -> {
+                        int failed = 0;
+                        for (File f : ClipStore.list(this)) {
+                            if (!f.delete()) failed++;
+                        }
+                        if (failed > 0) toast("حذف " + failed + " فایل ممکن نشد");
+                        showPage(1);
+                    }).show());
+        }
+
         if (files.length == 0) {
-            label(card("هنوز ویدیویی ندارید"), "پس از شروع پایش و تشخیص حرکت، کلیپ‌ها به همراه مدت زمان و حجم اینجا نمایش داده می‌شوند.", 15);
+            LinearLayout empty = ui.card(content, "هنوز ویدیویی ضبط نشده است");
+            ui.text(empty, "پس از شروع پایش و تشخیص حرکت یا چهره، کلیپ‌های ضبط‌شده به همراه مدت زمان و حجم اینجا نمایش داده می‌شوند.", 14, false, ui.muted);
             return;
         }
+
         for (File f : files) {
-            LinearLayout c = card(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(f.lastModified())));
+            String dateLabel = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(f.lastModified()));
+            LinearLayout c = ui.card(content, dateLabel);
             String durationText = ClipMetadata.format(ClipMetadata.duration(f));
             String sizeText = String.format(Locale.getDefault(), "%.1f مگابایت", f.length() / 1048576.0);
-            TextView meta = label(c, "مدت زمان: " + durationText + "  •  حجم: " + sizeText, 14);
-            meta.setTextColor(accent);
-            meta.setTypeface(null, Typeface.BOLD);
+            ui.text(c, "مدت: " + durationText + "   •   حجم: " + sizeText, 13, true, ui.accent);
 
-            LinearLayout row = new LinearLayout(this);
+            LinearLayout row = ui.row();
             LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
-            rp.topMargin = dp(6);
+            rp.topMargin = ui.dp(6);
             c.addView(row, rp);
 
-            rowButton(row, "پخش", 1, () -> openClip(f, false));
-            rowButton(row, "اشتراک", 0, () -> openClip(f, true));
-            rowButton(row, "حذف", 2, () -> new AlertDialog.Builder(this)
+            ui.rowButton(row, "پخش", UiKit.ROLE_PRIMARY, () -> openClip(f, false));
+            ui.rowButton(row, "اشتراک", UiKit.ROLE_SECONDARY, () -> openClip(f, true));
+            ui.rowButton(row, "حذف", UiKit.ROLE_DANGER, () -> new AlertDialog.Builder(this)
                     .setTitle("حذف ویدیو؟")
                     .setMessage("این کلیپ برای همیشه پاک می‌شود.")
                     .setNegativeButton("انصراف", null)
@@ -351,19 +464,25 @@ public final class MainActivity extends Activity {
     }
 
     private void regionPage() {
-        label(content, "محدودهٔ تشخیص حرکت", 24).setTypeface(null, Typeface.BOLD);
-        label(content, "روی تصویر بکشید تا کادر سبز مشخص شود. فقط حرکت و چهره‌های داخل این کادر باعث شروع ضبط و ارسال پیامک می‌شوند.", 15);
+        ui.kicker(content, "تنظیم ناحیهٔ حساس");
+        ui.text(content, "محدودهٔ تشخیص حرکت", 20, true, ui.ink);
+        ui.text(content, "انگشت خود را روی تصویر بکشید تا ناحیهٔ فعال مشخص شود. فقط حرکت و چهره‌های داخل این کادر باعث ضبط و هشدار می‌شوند.", 13, false, ui.muted);
+
+        LinearLayout box = ui.card(content, null);
         region = new RegionView(this, settings);
         region.setEditable(true);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(8);
-        lp.bottomMargin = dp(8);
-        content.addView(region, lp);
-        styledButton(content, "انتخاب تمام صفحه", 0, () -> region.reset());
+        lp.bottomMargin = ui.dp(10);
+        box.addView(region, lp);
+
+        LinearLayout row = ui.row();
+        box.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        ui.rowButton(row, "انتخاب تمام صفحه", UiKit.ROLE_SECONDARY, () -> region.reset());
         if (!MonitorService.active) {
-            styledButton(content, "فعال‌سازی پیش‌نمایش دوربین", 1, () -> {
+            previewBtn = ui.rowButton(row, "فعال‌سازی پیش‌نمایش", UiKit.ROLE_PRIMARY, () -> {
                 if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-                    requestingPermissions = true; requestPermissions(new String[]{Manifest.permission.CAMERA}, 12);
+                    requestingPermissions = true;
+                    requestPermissions(new String[]{Manifest.permission.CAMERA}, 12);
                 } else {
                     ensurePreviewService();
                 }
@@ -372,8 +491,102 @@ public final class MainActivity extends Activity {
     }
 
     private void alerts() {
-        LinearLayout c = card("هشدار فوری پیامکی");
-        label(c, "به محض تشخیص حرکت (قبل از اتمام ضبط)، پیامک هشدار به همراه آدرس IP پابلیک و پورت پخش زنده به شماره‌های زیر ارسال می‌شود.", 14).setTextColor(muted);
+        ui.kicker(content, "ارتباطات و هشداردهی");
+        ui.text(content, "اتصال سرور، پیامک و پخش زنده", 20, true, ui.ink);
+
+        ui.segmentedTabs(content,
+                new String[]{"اتصال سرور", "پیامک و آژیر", "پخش زنده محلی"},
+                alertTab,
+                idx -> {
+                    alertTab = idx;
+                    showPage(3);
+                });
+
+        if (alertTab == 0) {
+            alertsRelayTab();
+        } else if (alertTab == 1) {
+            alertsSmsTab();
+        } else {
+            alertsLocalStreamTab();
+        }
+    }
+
+    private void alertsRelayTab() {
+        LinearLayout cloud = ui.card(content, "اتصال به سرور دوربین‌ها");
+        ui.text(cloud, "در پنل سرور دوربین جدید بسازید و QR آن را اسکن کنید یا آدرس و کلید ۶۴ کاراکتری آن را وارد نمایید. تصویر فقط هنگام تماشای زنده ارسال می‌شود.", 13, false, ui.muted);
+
+        relayNameView = ui.text(cloud, "نام دوربین در سرور: " + settings.getString("cameraName", "در انتظار اتصال"), 13, true, ui.ink);
+
+        Button scanRelay = ui.button(cloud, "اسکن QR کد اتصال", UiKit.ROLE_PRIMARY, () -> {
+            if (MonitorService.monitoring) return;
+            new com.google.zxing.integration.android.IntentIntegrator(this)
+                    .setDesiredBarcodeFormats(com.google.zxing.integration.android.IntentIntegrator.QR_CODE)
+                    .setPrompt("QR اتصال دوربین را از پنل سرور اسکن کنید")
+                    .setBeepEnabled(false).setOrientationLocked(false).initiateScan();
+        });
+        scanRelay.setEnabled(!MonitorService.monitoring);
+        monitoringLockedViews.add(scanRelay);
+
+        ui.divider(cloud);
+
+        ui.text(cloud, "آدرس HTTP یا HTTPS سرور", 13, true, ui.ink);
+        EditText relayUrl = ui.input(cloud, "https://example.com", settings.getString("relayUrl", ""), false);
+
+        ui.text(cloud, "کلید اختصاصی دوربین (برای حفظ کلید فعلی خالی بگذارید)", 13, true, ui.ink);
+        EditText relayToken = ui.input(cloud, "کلید ۶۴ کاراکتری دریافتی از پنل", "", true);
+
+        Button saveRelay = ui.button(cloud, "ذخیرهٔ اتصال سرور", UiKit.ROLE_SECONDARY, () -> {
+            String url = relayUrl.getText().toString().trim(), token = relayToken.getText().toString().trim();
+            while (url.endsWith("/")) url = url.substring(0, url.length() - 1);
+            try {
+                java.net.URL parsed = new java.net.URL(url);
+                if (!RelayClient.supportsProtocol(parsed) || parsed.getUserInfo() != null || parsed.getHost().isEmpty()
+                        || !parsed.getPath().isEmpty() || parsed.getQuery() != null || parsed.getRef() != null)
+                    throw new IllegalArgumentException();
+                if ((!token.isEmpty() && !token.matches("[A-Fa-f0-9]{64}"))
+                        || (token.isEmpty() && settings.getString("relayToken", "").isEmpty()))
+                    throw new IllegalArgumentException();
+            } catch (Exception e) { toast("آدرس HTTP یا HTTPS و کلید ۶۴ نویسه‌ای معتبر وارد کنید"); return; }
+            SharedPreferences.Editor edit = settings.edit().putString("relayUrl", url);
+            if (!token.isEmpty() || !url.equals(settings.getString("relayUrl", ""))) edit.remove("cameraName").putInt("relayAck", 0);
+            if (!token.isEmpty()) edit.putString("relayToken", token.toUpperCase(Locale.ROOT));
+            edit.apply();
+            relayToken.setText("");
+            toast("اتصال سرور ذخیره شد");
+        });
+        relayUrl.setEnabled(!MonitorService.monitoring);
+        relayToken.setEnabled(!MonitorService.monitoring);
+        saveRelay.setEnabled(!MonitorService.monitoring);
+        monitoringLockedViews.add(relayUrl);
+        monitoringLockedViews.add(relayToken);
+        monitoringLockedViews.add(saveRelay);
+
+        ui.divider(cloud);
+
+        Switch relayEnabled = toggle(cloud, "اتصال خودکار به سرور هنگام پایش", "relayEnabled", false, true);
+        relayEnabled.setOnCheckedChangeListener((b, on) -> {
+            if (on && (settings.getString("relayUrl", "").isEmpty() || settings.getString("relayToken", "").isEmpty())) {
+                relayEnabled.setChecked(false);
+                toast("ابتدا آدرس و کلید را ذخیره کنید");
+                return;
+            }
+            settings.edit().putBoolean("relayEnabled", on).apply();
+        });
+
+        Switch allowRemote = toggle(cloud, "اجازهٔ تغییر حساسیت و ادامهٔ ضبط از سرور", "relayAllowSettings", false, false);
+        allowRemote.setOnCheckedChangeListener((b, on) -> {
+            synchronized (RelayClient.SETTINGS_LOCK) {
+                settings.edit().putBoolean("relayAllowSettings", on)
+                        .putLong("relayConsentEpoch", settings.getLong("relayConsentEpoch", 0) + 1).apply();
+            }
+        });
+
+        relayStatusView = ui.text(cloud, getSharedPreferences("state", MODE_PRIVATE).getString("relayStatus", "اتصال سرور متوقف است"), 13, true, ui.accent);
+    }
+
+    private void alertsSmsTab() {
+        LinearLayout c = ui.card(content, "هشدار فوری پیامکی و آژیر");
+        ui.text(c, "به محض تشخیص حرکت، آژیر دستگاه یا پیامک هشدار به شماره‌های زیر ارسال می‌شود.", 13, false, ui.muted);
 
         toggle(c, "پخش آژیر هنگام تشخیص حرکت", "siren", false, false);
         Switch enabled = toggle(c, "ارسال پیامک به محض تشخیص حرکت", "sms", false, false);
@@ -389,24 +602,26 @@ public final class MainActivity extends Activity {
                 }
                 if (checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
                     enabled.setChecked(false);
-                    requestingPermissions = true; requestPermissions(new String[]{Manifest.permission.SEND_SMS}, 20);
+                    requestingPermissions = true;
+                    requestPermissions(new String[]{Manifest.permission.SEND_SMS}, 20);
                     return;
                 }
             }
             settings.edit().putBoolean("sms", on).apply();
         });
 
-        label(c, "شماره‌های دریافت‌کننده (هر شماره در یک سطر)", 14);
-        EditText numbers = styledInput(c, "09123456789\n+989123456789", settings.getString("numbers", ""), false);
+        ui.divider(c);
+        ui.text(c, "شماره‌های دریافت‌کننده (هر شماره در یک سطر)", 13, true, ui.ink);
+        EditText numbers = ui.input(c, "09123456789\n+989123456789", settings.getString("numbers", ""), false);
         numbers.setMinLines(3);
         numbers.setGravity(Gravity.TOP | Gravity.LEFT);
         numbers.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
 
-        styledButton(c, "ذخیرهٔ فهرست شماره‌ها", 1, () -> {
+        ui.button(c, "ذخیرهٔ فهرست شماره‌ها", UiKit.ROLE_PRIMARY, () -> {
             try {
                 List<String> list = SmsAlerts.numbers(numbers.getText().toString());
-                settings.edit().putString("numbers", android.text.TextUtils.join("\n", list)).apply();
-                numbers.setText(android.text.TextUtils.join("\n", list));
+                settings.edit().putString("numbers", TextUtils.join("\n", list)).apply();
+                numbers.setText(TextUtils.join("\n", list));
                 if (list.isEmpty()) {
                     enabled.setChecked(false);
                     settings.edit().putBoolean("sms", false).apply();
@@ -415,55 +630,14 @@ public final class MainActivity extends Activity {
             } catch (IllegalArgumentException e) { toast(e.getMessage()); }
         });
 
-        durationInput(c, "حداقل فاصلهٔ بین دو پیامک (دقیقه)", "smsMinutes", 1, 5, false);
-        smsStatus = label(c, getSharedPreferences("state", MODE_PRIVATE).getString("smsStatus", "هنوز هشداری ارسال نشده است"), 14);
-        smsStatus.setTextColor(accent);
+        ui.divider(c);
+        inlineDurationInput(c, "حداقل فاصلهٔ بین دو پیامک (دقیقه)", "smsMinutes", 1, 5, false);
+        smsStatus = ui.text(c, getSharedPreferences("state", MODE_PRIVATE).getString("smsStatus", "هنوز هشداری ارسال نشده است"), 13, true, ui.accent);
+    }
 
-        LinearLayout cloud = card("اتصال به سرور دوربین‌ها");
-        label(cloud, "در پنل سرور یک دوربین بسازید و آدرس HTTP یا HTTPS سرور و کلید اختصاصی آن را اینجا وارد کنید. در HTTP کلید و تصویر رمزگذاری نمی‌شوند. تصویر فقط هنگام تماشای مالک ارسال می‌شود.", 14).setTextColor(muted);
-        relayNameView = label(cloud, "نام دوربین فقط در پنل سرور تعیین می‌شود: " + settings.getString("cameraName", "هنوز متصل نشده"), 14);
-        Button scanRelay = styledButton(cloud, "اسکن QR کد اتصال", 1, () -> {
-            if (MonitorService.monitoring) return;
-            new com.google.zxing.integration.android.IntentIntegrator(this)
-                    .setDesiredBarcodeFormats(com.google.zxing.integration.android.IntentIntegrator.QR_CODE)
-                    .setPrompt("QR اتصال دوربین را از پنل سرور اسکن کنید")
-                    .setBeepEnabled(false).setOrientationLocked(false).initiateScan();
-        });
-        scanRelay.setEnabled(!MonitorService.monitoring);
-        monitoringLockedViews.add(scanRelay);
-        label(cloud, "آدرس HTTP یا HTTPS سرور", 14);
-        EditText relayUrl = styledInput(cloud, "https://example.com", settings.getString("relayUrl", ""), false);
-        label(cloud, "کلید اختصاصی دوربین (برای حفظ کلید فعلی خالی بگذارید)", 14);
-        EditText relayToken = styledInput(cloud, "کلید دریافتی از پنل", "", true);
-        Button saveRelay = styledButton(cloud, "ذخیرهٔ اتصال سرور", 1, () -> {
-            String url = relayUrl.getText().toString().trim(), token = relayToken.getText().toString().trim();
-            while (url.endsWith("/")) url = url.substring(0, url.length() - 1);
-            try {
-                java.net.URL parsed = new java.net.URL(url);
-                if (!RelayClient.supportsProtocol(parsed) || parsed.getUserInfo() != null || parsed.getHost().isEmpty() || !parsed.getPath().isEmpty() || parsed.getQuery() != null || parsed.getRef() != null) throw new IllegalArgumentException();
-                if ((!token.isEmpty() && !token.matches("[A-Fa-f0-9]{64}")) || (token.isEmpty() && settings.getString("relayToken", "").isEmpty())) throw new IllegalArgumentException();
-            } catch (Exception e) { toast("آدرس HTTP یا HTTPS و کلید ۶۴ نویسه‌ای معتبر وارد کنید"); return; }
-            SharedPreferences.Editor edit = settings.edit().putString("relayUrl", url);
-            if (!token.isEmpty() || !url.equals(settings.getString("relayUrl", ""))) edit.remove("cameraName").putInt("relayAck", 0);
-            if (!token.isEmpty()) edit.putString("relayToken", token.toUpperCase(Locale.ROOT));
-            edit.apply(); relayToken.setText(""); toast("اتصال سرور ذخیره شد");
-        });
-        relayUrl.setEnabled(!MonitorService.monitoring); relayToken.setEnabled(!MonitorService.monitoring); saveRelay.setEnabled(!MonitorService.monitoring);
-        monitoringLockedViews.add(relayUrl); monitoringLockedViews.add(relayToken); monitoringLockedViews.add(saveRelay);
-        Switch relayEnabled = toggle(cloud, "اتصال به سرور هنگام پایش", "relayEnabled", false, true);
-        relayEnabled.setOnCheckedChangeListener((b, on) -> {
-            if (on && (settings.getString("relayUrl", "").isEmpty() || settings.getString("relayToken", "").isEmpty())) { relayEnabled.setChecked(false); toast("ابتدا آدرس و کلید را ذخیره کنید"); return; }
-            settings.edit().putBoolean("relayEnabled", on).apply();
-        });
-        Switch allowRemote = toggle(cloud, "اجازهٔ تغییر حساسیت و زمان ادامهٔ ضبط از سرور", "relayAllowSettings", false, false);
-        allowRemote.setOnCheckedChangeListener((b, on) -> { synchronized (RelayClient.SETTINGS_LOCK) { settings.edit().putBoolean("relayAllowSettings", on).putLong("relayConsentEpoch", settings.getLong("relayConsentEpoch", 0) + 1).apply(); } });
-        relayStatusView = label(cloud, getSharedPreferences("state", MODE_PRIVATE).getString("relayStatus", "اتصال سرور متوقف است"), 14);
-        relayStatusView.setTextColor(accent);
-
-        // بخش پخش زنده (Live Stream)
-        LinearLayout live = card("پخش زندهٔ درخواستی (بدون مصرف اینترنت اضافی)");
-        label(live, "هر زمان که بخواهید (حتی بدون وجود حرکت)، می‌توانید با وارد کردن آدرس IP و پورت در مرورگر و زدن نام کاربری و رمز، تصویر زنده را ببینید. تا زمانی که کسی متصل نشود و دکمهٔ پخش را نزند، هیچ فریمی ارسال نمی‌شود.", 14).setTextColor(muted);
-        label(live, "ابتدا پایش را شروع کنید و آدرس شبکهٔ محلی را روی دستگاهی در همان Wi-Fi با https باز کنید. گواهی محلی هشدار اعتماد دارد؛ اثر انگشت را با مقدار زیر تطبیق دهید. آدرس عمومی تنها در صورت امکان اتصال ورودی و تنظیم انتقال پورت یا VPN از اینترنت باز می‌شود؛ اینترنت سیم‌کارت یا CGNAT ممکن است این امکان را ندهد. پخش زنده فقط تصویر دارد.", 13).setTextColor(muted);
+    private void alertsLocalStreamTab() {
+        LinearLayout live = ui.card(content, "پخش زندهٔ مستقیم (HTTPS محلی)");
+        ui.text(live, "در همان شبکهٔ Wi-Fi با باز کردن آدرس HTTPS و ورود با نام کاربری و رمز زیر، تصویر زنده را بدون واسطه ببینید. تا زمان اتصال بیننده، هیچ فریمی ارسال نمی‌شود.", 13, false, ui.muted);
 
         Switch streamToggle = toggle(live, "فعال‌سازی سرور پخش زنده هنگام پایش", "streamEnabled", false, true);
         streamToggle.setOnCheckedChangeListener((b, on) -> {
@@ -475,25 +649,33 @@ public final class MainActivity extends Activity {
             settings.edit().putBoolean("streamEnabled", on).apply();
         });
 
-        label(live, "نام کاربری پخش زنده:", 14);
-        EditText userField = styledInput(live, "مثلاً admin", settings.getString("streamUser", ""), false);
+        ui.divider(live);
+        ui.text(live, "نام کاربری پخش زنده", 13, true, ui.ink);
+        EditText userField = ui.input(live, "مثلاً admin", settings.getString("streamUser", ""), false);
 
-        label(live, "رمز عبور جدید (حداقل ۶ کاراکتر):", 14);
-        EditText passField = styledInput(live, "رمز عبور برای ورود به استریم", "", true);
+        ui.text(live, "رمز عبور جدید (حداقل ۶ کاراکتر)", 13, true, ui.ink);
+        EditText passField = ui.input(live, "رمز عبور برای ورود به استریم", "", true);
 
-        label(live, "پورت سرور HTTPS (پیش‌فرض 8443):", 14);
-        EditText portField = styledInput(live, "8443", String.valueOf(settings.getInt("streamPort", 8443)), false);
+        ui.text(live, "پورت سرور HTTPS (پیش‌فرض 8443)", 13, true, ui.ink);
+        EditText portField = ui.input(live, "8443", String.valueOf(settings.getInt("streamPort", 8443)), false);
         portField.setInputType(InputType.TYPE_CLASS_NUMBER);
+
         userField.setEnabled(!MonitorService.monitoring);
         passField.setEnabled(!MonitorService.monitoring);
         portField.setEnabled(!MonitorService.monitoring);
+        monitoringLockedViews.add(userField);
+        monitoringLockedViews.add(passField);
+        monitoringLockedViews.add(portField);
 
-        Button saveStream = styledButton(live, "ذخیرهٔ نام کاربری، رمز و پورت", 1, () -> {
+        Button saveStream = ui.button(live, "ذخیرهٔ تنظیمات امنیتی استریم", UiKit.ROLE_PRIMARY, () -> {
             String u = userField.getText().toString().trim();
             String p = passField.getText().toString();
             String portStr = portField.getText().toString().trim();
-            if (!u.matches("[A-Za-z0-9._-]{1,64}")) { toast("نام کاربری باید با حروف انگلیسی، اعداد یا . _ - و حداکثر ۶۴ کاراکتر باشد"); return; }
-            int port = 8443;
+            if (!u.matches("[A-Za-z0-9._-]{1,64}")) {
+                toast("نام کاربری باید با حروف انگلیسی، اعداد یا . _ - و حداکثر ۶۴ کاراکتر باشد");
+                return;
+            }
+            int port;
             try {
                 port = Integer.parseInt(portStr);
                 if (port < 1024 || port > 65535) throw new NumberFormatException();
@@ -521,33 +703,33 @@ public final class MainActivity extends Activity {
             toast("تنظیمات امنیتی پخش زنده ذخیره شد");
         });
         saveStream.setEnabled(!MonitorService.monitoring);
+        monitoringLockedViews.add(saveStream);
 
-        slider(live, "نرخ فریم پخش زنده (فریم بر ثانیه)", "streamFps", 1, 10, 3, false);
-        slider(live, "حداکثر ضلع تصویر زنده (پیکسل)", "streamEdge", 320, 1280, 960, false);
-        slider(live, "کیفیت تصویر زنده", "streamQuality", 30, 90, 70, false);
-        label(live, "افزایش اندازه، کیفیت یا تعداد فریم به اینترنت و پردازش بیشتری نیاز دارد؛ اندازهٔ نهایی از تصویر دریافتی دوربین بزرگ‌تر نمی‌شود.", 13).setTextColor(muted);
+        ui.divider(live);
+        slider(live, "نرخ فریم پخش زنده (fps)", "streamFps", 1, 10, 3, false);
+        slider(live, "حداکثر ضلع تصویر زنده (px)", "streamEdge", 320, 1280, 960, false);
+        slider(live, "کیفیت فشرده‌سازی JPEG", "streamQuality", 30, 90, 70, false);
 
         SharedPreferences state = getSharedPreferences("state", MODE_PRIVATE);
-        streamStatusView = label(live, state.getString("streamStatus", "پخش زنده غیرفعال است"), 14);
-        streamStatusView.setTextColor(accent);
+        streamStatusView = ui.text(live, state.getString("streamStatus", "پخش زنده غیرفعال است"), 13, true, ui.accent);
 
-        streamUrlsView = label(live, "", 14);
+        streamUrlsView = ui.text(live, "", 12, false, ui.ink);
         streamUrlsView.setTextDirection(View.TEXT_DIRECTION_LTR);
         streamUrlsView.setTextIsSelectable(true);
-        fingerprintView = label(live, "اثر انگشت گواهی SHA-256:\n" + state.getString("tlsFingerprint", "پس از شروع پایش ساخته می‌شود"), 12);
+
+        fingerprintView = ui.text(live, "اثر انگشت گواهی SHA-256:\n" + state.getString("tlsFingerprint", "پس از شروع پایش ساخته می‌شود"), 11, false, ui.muted);
         fingerprintView.setTextIsSelectable(true);
         fingerprintView.setTextDirection(View.TEXT_DIRECTION_LTR);
     }
 
     private void preferences() {
-        label(content, "تنظیمات", 24).setTypeface(null, Typeface.BOLD);
+        ui.kicker(content, "پیکربندی دستگاه");
+        ui.text(content, "تنظیمات دوربین و ضبط", 20, true, ui.ink);
         if (MonitorService.monitoring) {
-            label(content, "برای تغییر تنظیمات دوربین و ضبط، ابتدا پایش را متوقف کنید.", 14).setTextColor(danger);
+            ui.statusBanner(content, "برای تغییر تنظیمات دوربین و ضبط، ابتدا پایش را متوقف کنید.", ui.danger, ui.dangerSoft);
         }
-        Switch theme = toggle(card("ظاهر برنامه"), "حالت تاریک", "dark", true, false);
-        theme.setOnCheckedChangeListener((b, on) -> { settings.edit().putBoolean("dark", on).apply(); recreate(); });
 
-        LinearLayout camera = card("دوربین و ضبط");
+        LinearLayout camera = ui.card(content, "دوربین و ضبط ویدیو");
         Switch front = toggle(camera, "استفاده از دوربین جلو", "front", false, true);
         front.setOnCheckedChangeListener((b, on) -> {
             settings.edit().putBoolean("front", on).remove("left").remove("top").remove("right").remove("bottom").apply();
@@ -559,91 +741,112 @@ public final class MainActivity extends Activity {
         Switch wide = toggle(camera, "تصویر عریض ۱۶:۹ (خاموش: ۴:۳)", "wideCamera", true, true);
         wide.setOnCheckedChangeListener((b, on) -> settings.edit().putBoolean("wideCamera", on)
                 .remove("left").remove("top").remove("right").remove("bottom").apply());
-        label(camera, "برای پوشش بیشتر حسگر، نسبت ۴:۳ را هم امتحان کنید؛ اندازهٔ واقعی به دوربین دستگاه بستگی دارد.", 13).setTextColor(muted);
         toggle(camera, "ضبط صدا همراه ویدیو", "audio", true, true);
         toggle(camera, "شروع ضبط با تشخیص چهره", "faces", true, true);
         toggle(camera, "حالت آزمایشی (بدون ذخیرهٔ فیلم و پیامک)", "diagnostic", false, true);
+        ui.divider(camera);
         slider(camera, "نرخ فریم ویدیوی ضبط‌شده (حداکثر)", "fps", 5, 30, 15, true);
-        durationInput(camera, "ادامهٔ ضبط پس از آخرین حرکت (ثانیه)", "tailSeconds", 1, 10, true);
-        durationInput(camera, "حداکثر طول هر کلیپ (ثانیه)", "maxClipSeconds", 5, 60, true);
+        inlineDurationInput(camera, "ادامهٔ ضبط پس از آخرین حرکت (ثانیه)", "tailSeconds", 1, 10, true);
+        inlineDurationInput(camera, "حداکثر طول هر کلیپ (ثانیه)", "maxClipSeconds", 5, 60, true);
 
-        LinearLayout detection = card("حساسیت تشخیص حرکت");
-        label(detection, "برای محیط بزرگ، مقدار کمتری انتخاب کنید؛ هر واحد برابر ۰٫۱٪ تصویر است.", 13).setTextColor(muted);
-        slider(detection, "آستانهٔ حرکت (کمتر = حساس‌تر، واحد ۰٫۱٪)", "thresholdTenths", 1, 200, settings.getInt("threshold", 8) * 10, false);
+        LinearLayout detection = ui.card(content, "حساسیت تشخیص حرکت");
+        ui.text(detection, "برای محیط بزرگ، مقدار کمتری انتخاب کنید؛ هر واحد برابر ۰٫۱٪ سطح تصویر است.", 12, false, ui.muted);
+        slider(detection, "آستانهٔ حرکت (کمتر = حساس‌تر)", "thresholdTenths", 1, 200, settings.getInt("threshold", 8) * 10, false);
         slider(detection, "تعداد بررسی تصویر در ثانیه", "analysisFps", 1, 10, 5, true);
 
-        LinearLayout disk = card("مدیریت فضای ذخیره‌سازی");
+        LinearLayout disk = ui.card(content, "مدیریت فضای ذخیره‌سازی");
         toggle(disk, "حذف خودکار قدیمی‌ترین ویدیوها در کمبود فضا", "cleanup", true, false);
         slider(disk, "حداقل فضای آزاد مورد نیاز (مگابایت)", "reserveMb", 200, 10240, 1024, false);
-        storage = label(disk, storageText(), 14);
+        addStorageMeter(disk);
 
-        styledButton(card("پخش‌کنندهٔ پیش‌فرض"), "بازنشانی پخش‌کنندهٔ ویدیو", 0, () -> {
+        LinearLayout appearance = ui.card(content, "ظاهر و پخش‌کننده");
+        Switch theme = toggle(appearance, "حالت تاریک (Obsidian)", "dark", true, false);
+        theme.setOnCheckedChangeListener((b, on) -> {
+            settings.edit().putBoolean("dark", on).apply();
+            recreate();
+        });
+        ui.button(appearance, "بازنشانی پخش‌کنندهٔ پیش‌فرض ویدیو", UiKit.ROLE_SECONDARY, () -> {
             settings.edit().remove("player").apply();
             toast("در پخش بعدی، پخش‌کننده دوباره پرسیده می‌شود");
         });
     }
 
-    private EditText styledInput(LinearLayout parent, String hint, String value, boolean password) {
-        EditText e = new EditText(this);
-        e.setTextColor(ink);
-        e.setHintTextColor(muted);
-        e.setHint(hint);
-        e.setText(value);
-        e.setTextDirection(View.TEXT_DIRECTION_LTR);
-        e.setPadding(dp(14), dp(12), dp(14), dp(12));
-        if (password) e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(dark ? 0xFF0F1B2B : 0xFFF1F5F9);
-        bg.setCornerRadius(dp(12));
-        bg.setStroke(dp(1), dark ? 0xFF2D425A : 0xFFCBD5E1);
-        e.setBackground(bg);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.bottomMargin = dp(8);
-        parent.addView(e, lp);
-        return e;
-    }
-
     private Switch toggle(LinearLayout parent, String text, String key, boolean fallback, boolean lock) {
         Switch s = new Switch(this);
         s.setText(text);
-        s.setTextColor(ink);
-        s.setTextSize(15);
-        s.setPadding(0, dp(10), 0, dp(10));
+        s.setTextColor(ui.ink);
+        s.setTextSize(14);
+        s.setPadding(0, ui.dp(9), 0, ui.dp(9));
         s.setChecked(settings.getBoolean(key, fallback));
         s.setEnabled(!lock || !MonitorService.monitoring);
         if (lock) monitoringLockedViews.add(s);
         s.setOnCheckedChangeListener((b, on) -> settings.edit().putBoolean(key, on).apply());
-        parent.addView(s);
+        parent.addView(s, new LinearLayout.LayoutParams(-1, -2));
         return s;
     }
 
     private void slider(LinearLayout parent, String title, String key, int min, int max, int fallback, boolean lock) {
-        TextView text = label(parent, "", 14);
+        LinearLayout row = ui.row();
+        TextView titleView = new TextView(this);
+        titleView.setText(title);
+        titleView.setTextSize(13);
+        titleView.setTextColor(ui.ink);
+        row.addView(titleView, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        int current = Math.max(min, Math.min(max, settings.getInt(key, fallback)));
+        TextView valueView = new TextView(this);
+        valueView.setText(String.valueOf(current));
+        valueView.setTextSize(13);
+        valueView.setTextColor(ui.accent);
+        valueView.setTypeface(null, Typeface.BOLD);
+        row.addView(valueView, new LinearLayout.LayoutParams(-2, -2));
+
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+        rlp.topMargin = ui.dp(6);
+        parent.addView(row, rlp);
+
         SeekBar bar = new SeekBar(this);
         bar.setMax(max - min);
-        int current = Math.max(min, Math.min(max, settings.getInt(key, fallback)));
         bar.setProgress(current - min);
-        text.setText(title + ": " + current);
-        bar.setProgressTintList(ColorStateList.valueOf(accent));
-        bar.setThumbTintList(ColorStateList.valueOf(accent));
+        bar.setProgressTintList(ColorStateList.valueOf(ui.accent));
+        bar.setThumbTintList(ColorStateList.valueOf(ui.accent));
         bar.setEnabled(!lock || !MonitorService.monitoring);
         if (lock) monitoringLockedViews.add(bar);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar s, int p, boolean user) {
-                text.setText(title + ": " + (p + min));
+                valueView.setText(String.valueOf(p + min));
                 if (user) settings.edit().putInt(key, p + min).apply();
             }
             public void onStartTrackingTouch(SeekBar s) {}
             public void onStopTrackingTouch(SeekBar s) {}
         });
-        parent.addView(bar);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+        blp.bottomMargin = ui.dp(8);
+        parent.addView(bar, blp);
     }
 
-    private void durationInput(LinearLayout parent, String title, String key, int min, int fallback, boolean lock) {
-        label(parent, title + " (حداقل " + min + ")", 14);
-        EditText value = styledInput(parent, "عدد را وارد کنید", String.valueOf(settings.getInt(key, fallback)), false);
+    private void inlineDurationInput(LinearLayout parent, String title, String key, int min, int fallback, boolean lock) {
+        ui.text(parent, title + " (حداقل " + min + ")", 13, true, ui.ink);
+        LinearLayout row = ui.row();
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+        rlp.bottomMargin = ui.dp(8);
+        parent.addView(row, rlp);
+
+        EditText value = new EditText(this);
+        value.setTextColor(ui.ink);
+        value.setHintTextColor(ui.muted);
+        value.setHint(String.valueOf(fallback));
+        value.setText(String.valueOf(settings.getInt(key, fallback)));
+        value.setTextSize(14);
+        value.setTextDirection(View.TEXT_DIRECTION_LTR);
         value.setInputType(InputType.TYPE_CLASS_NUMBER);
-        Button save = styledButton(parent, "ذخیرهٔ زمان", 0, () -> {
+        value.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+        value.setBackground(ui.roundedBg(ui.surfaceAlt, ui.border, 10));
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(0, ui.dp(44), 1f);
+        vlp.setMarginEnd(ui.dp(8));
+        row.addView(value, vlp);
+
+        Button save = ui.compactButton(row, "ذخیره", UiKit.ROLE_SECONDARY, () -> {
             String raw = value.getText().toString().trim();
             StringBuilder digits = new StringBuilder();
             for (int i = 0; i < raw.length(); i++) {
@@ -658,9 +861,11 @@ public final class MainActivity extends Activity {
                 value.setText(String.valueOf(number));
                 toast("زمان ذخیره شد");
             } catch (NumberFormatException e) {
-                toast("عدد باید حداقل " + min + " و حداکثر " + Integer.MAX_VALUE + " باشد");
+                toast("عدد باید حداقل " + min + " باشد");
             }
         });
+        save.setLayoutParams(new LinearLayout.LayoutParams(-2, ui.dp(44)));
+
         if (lock) {
             value.setEnabled(!MonitorService.monitoring);
             save.setEnabled(!MonitorService.monitoring);
@@ -686,14 +891,16 @@ public final class MainActivity extends Activity {
                 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             required.add(Manifest.permission.RECORD_AUDIO);
         if (!required.isEmpty()) {
-            requestingPermissions = true; requestPermissions(required.toArray(new String[0]), 10);
+            requestingPermissions = true;
+            requestPermissions(required.toArray(new String[0]), 10);
             return;
         }
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                 && !settings.getBoolean("askedNotification", false)) {
             settings.edit().putBoolean("askedNotification", true).apply();
-            requestingPermissions = true; requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 11);
+            requestingPermissions = true;
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 11);
             return;
         }
         try {
@@ -728,93 +935,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private LinearLayout column() {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        return l;
-    }
-
-    private LinearLayout card(String title) {
-        LinearLayout c = column();
-        c.setPadding(dp(16), dp(14), dp(16), dp(16));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(surface);
-        bg.setCornerRadius(dp(20));
-        bg.setStroke(dp(1), dark ? 0xFF24374E : 0xFFDCE5F0);
-        c.setBackground(bg);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-        p.bottomMargin = dp(14);
-        content.addView(c, p);
-        label(c, title, 18).setTypeface(null, Typeface.BOLD);
-        return c;
-    }
-
-    private TextView label(LinearLayout p, String text, int size) {
-        TextView v = new TextView(this);
-        v.setText(text);
-        v.setTextSize(size);
-        v.setTextColor(ink);
-        v.setPadding(0, dp(4), 0, dp(6));
-        v.setLineSpacing(dp(3), 1);
-        p.addView(v);
-        return v;
-    }
-
-    // role: 0 = secondary, 1 = primary (accent), 2 = danger (red)
-    private Button styledButton(LinearLayout p, String text, int role, Runnable action) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setAllCaps(false);
-        b.setTextSize(14);
-        b.setTypeface(null, Typeface.BOLD);
-        b.setStateListAnimator(null);
-
-        int bgColor, textColor, strokeColor;
-        if (role == 1) {
-            bgColor = accent;
-            textColor = dark ? Color.parseColor("#081B26") : Color.WHITE;
-            strokeColor = accent;
-        } else if (role == 2) {
-            bgColor = dark ? 0x33FF6B6B : 0x1AD63031;
-            textColor = danger;
-            strokeColor = danger;
-        } else {
-            bgColor = dark ? 0xFF24384E : 0xFFE2EDF8;
-            textColor = ink;
-            strokeColor = dark ? 0xFF344E6B : 0xFFC5D7EA;
-        }
-
-        GradientDrawable shape = new GradientDrawable();
-        shape.setCornerRadius(dp(14));
-        shape.setColor(bgColor);
-        shape.setStroke(dp(1), strokeColor);
-
-        RippleDrawable ripple = new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), shape, null);
-        b.setBackground(ripple);
-        b.setTextColor(textColor);
-        b.setPadding(dp(16), dp(12), dp(16), dp(12));
-        b.setOnClickListener(v -> action.run());
-
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(6);
-        lp.bottomMargin = dp(4);
-        p.addView(b, lp);
-        return b;
-    }
-
-    private Button rowButton(LinearLayout p, String text, int role, Runnable action) {
-        Button b = styledButton(p, text, role, action);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), 1);
-        lp.setMargins(dp(4), dp(4), dp(4), dp(4));
-        b.setLayoutParams(lp);
-        b.setMinWidth(0);
-        b.setMinimumWidth(0);
-        b.setPadding(dp(6), 0, dp(6), 0);
-        return b;
-    }
-
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
-    private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
 
     @Override protected void onResume() {
         super.onResume();
@@ -851,22 +972,26 @@ public final class MainActivity extends Activity {
             java.net.URL url = new java.net.URL(base);
             String token = json.getString("token").trim();
             if (!RelayClient.supportsProtocol(url) || url.getUserInfo() != null || url.getHost().isEmpty()
-                    || !url.getPath().isEmpty() || url.getQuery() != null || url.getRef() != null || !token.matches("[A-Fa-f0-9]{64}")) throw new IllegalArgumentException();
+                    || !url.getPath().isEmpty() || url.getQuery() != null || url.getRef() != null || !token.matches("[A-Fa-f0-9]{64}"))
+                throw new IllegalArgumentException();
             final String server = base;
             new AlertDialog.Builder(this).setTitle("اتصال به سرور")
                     .setMessage("آدرس سرور را بررسی کنید:\n" + server)
-                    .setNegativeButton("انصراف", null).setPositiveButton("ذخیرهٔ اتصال", (dialog, which) -> {
+                    .setNegativeButton("انصراف", null)
+                    .setPositiveButton("ذخیرهٔ اتصال", (dialog, which) -> {
                         if (MonitorService.monitoring) return;
                         settings.edit().putString("relayUrl", server).putString("relayToken", token.toUpperCase(Locale.ROOT))
                                 .remove("cameraName").putInt("relayAck", 0).putBoolean("relayEnabled", true)
                                 .putBoolean("relayAllowSettings", false).apply();
-                        showPage(page); toast("اتصال ذخیره شد؛ نام دوربین پس از اتصال از سرور دریافت می‌شود");
+                        showPage(page);
+                        toast("اتصال ذخیره شد؛ نام دوربین پس از اتصال از سرور دریافت می‌شود");
                     }).show();
         } catch (Exception e) { toast("QR اتصال معتبر نیست؛ آدرس سرور باید HTTP یا HTTPS باشد"); }
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putInt("page", page);
+        state.putInt("alertTab", alertTab);
         super.onSaveInstanceState(state);
     }
 }

@@ -1,3 +1,0 @@
-Username: superadmin
-Password: esaucwegoC2KnjDWUjIp/x0L
-Change this initial password from the server dashboard.

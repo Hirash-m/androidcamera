@@ -7,8 +7,21 @@ android {
         applicationId = "ir.motioncam"
         minSdk = 23
         targetSdk = 35
-        versionCode = 18
-        versionName = "0.1.17"
+        versionCode = 20
+        versionName = "0.1.19"
+    }
+    signingConfigs {
+        create("debugConfig") {
+            storeFile = file("${rootDir}/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+    buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debugConfig")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -4,263 +4,523 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>دوربین حرکت | مرکز فرماندهی و پایش</title>
+  <meta name="description" content="Centralized motion camera live monitoring, QR pairing, clip archive, and user management panel.">
+  <meta property="og:title" content="MotionCam Command Center">
+  <meta property="og:description" content="Centralized motion camera live monitoring, QR pairing, clip archive, and user management panel.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Vazirmatn:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/site.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <div class="logo-ring"><span class="logo-dot"></span></div>
-      <div>
-        <strong>دوربین حرکت</strong>
-        <small>سامانهٔ متمرکز پایش تصویر و مدیریت کاربران</small>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+    <span id="toastText"></span>
+    <button id="toastClose" type="button" class="icon-btn sm" aria-label="بستن اعلان">×</button>
+  </div>
+
+  <!-- صفحهٔ ورود و راه‌اندازی اولیه -->
+  <section id="auth" class="auth-shell">
+    <div class="auth-layout">
+      <div class="auth-brand-panel">
+        <div class="brand-lockup">
+          <svg class="brand-mark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <rect x="2" y="2" width="32" height="32" rx="9" stroke="currentColor" stroke-width="2.2"/>
+            <circle cx="18" cy="18" r="7" stroke="currentColor" stroke-width="2.2"/>
+            <circle cx="18" cy="18" r="2.6" fill="currentColor"/>
+          </svg>
+          <span class="brand-name">دوربین حرکت</span>
+        </div>
+        <h1 class="auth-headline">مرکز پایش هوشمند دوربین‌های امنیتی</h1>
+        <p class="auth-lead">اتصال امن دوربین‌های اندرویدی، تماشای زندهٔ درخواستی بدون مصرف پهنای باند اضافه، آرشیو ابری کلیپ‌های حرکتی و کنترل دسترسی متمرکز.</p>
+        <ul class="auth-features">
+          <li>پخش زندهٔ درخواستی با چرخش، بزرگ‌نمایی و ذخیرهٔ عکس لحظه‌ای</li>
+          <li>جفت‌سازی فوری دوربین‌ها با بارکد QR و کلید ۶۴ کاراکتری</li>
+          <li>آرشیو ویدیوهای تشخیص حرکت و ارسال پیام صوتی به گوشی دوربین</li>
+        </ul>
+        <div class="auth-brand-footer">
+          <a id="authDownloadApk" class="btn secondary" href="/downloads/MotionCam.apk" download hidden>دانلود نسخهٔ اندروید (APK)</a>
+          <button id="authThemeToggle" class="btn ghost" type="button">تغییر پوسته</button>
+        </div>
+      </div>
+
+      <div class="auth-form-panel">
+        <!-- فرم راه‌اندازی اولیه سوپرادمین -->
+        <div id="setupCard" class="panel-card auth-card" hidden>
+          <p class="kicker">راه‌اندازی اولیهٔ سامانه</p>
+          <h2>ساخت حساب سوپر ادمین</h2>
+          <p class="muted">هنوز مدیرکلی ثبت نشده است. نام کاربری و رمز عبور مدیر سامانه را تعیین کنید؛ پس از ثبت، این فرم به‌صورت خودکار قفل می‌شود.</p>
+          <form id="setupForm" class="stack">
+            <label class="field">
+              <span>نام کاربری مدیرکل</span>
+              <input id="setupUsername" dir="ltr" autocomplete="username" required minlength="3" maxlength="64" placeholder="admin">
+            </label>
+            <label class="field">
+              <span>رمز عبور (حداقل ۶ کاراکتر)</span>
+              <input id="setupPassword" dir="ltr" type="password" autocomplete="new-password" required minlength="6" maxlength="256" placeholder="••••••••">
+            </label>
+            <label class="field">
+              <span>تکرار رمز عبور</span>
+              <input id="setupPasswordConfirm" dir="ltr" type="password" autocomplete="new-password" required minlength="6" maxlength="256" placeholder="••••••••">
+            </label>
+            <button type="submit" class="btn primary full">ایجاد سوپر ادمین و ورود</button>
+          </form>
+        </div>
+
+        <!-- فرم ورود استاندارد -->
+        <div id="loginCard" class="panel-card auth-card">
+          <p class="kicker">دسترسی محافظت‌شده</p>
+          <h2>ورود به پنل پایش</h2>
+          <p class="muted">برای مدیریت دوربین‌ها، بررسی رویدادهای حرکت و مشاهدهٔ پخش زنده وارد حساب خود شوید.</p>
+          <form id="authForm" class="stack">
+            <label class="field">
+              <span>نام کاربری</span>
+              <input id="username" dir="ltr" autocomplete="username" required minlength="3" maxlength="64" placeholder="admin">
+            </label>
+            <label class="field">
+              <span>رمز عبور</span>
+              <input id="password" dir="ltr" type="password" autocomplete="current-password" required minlength="6" maxlength="256" placeholder="••••••••">
+            </label>
+            <button type="submit" class="btn primary full">ورود به سامانه</button>
+          </form>
+          <p class="auth-note">ساخت حساب کاربری جدید تنها از طریق مدیرکل سامانه انجام می‌شود.</p>
+        </div>
       </div>
     </div>
+  </section>
 
-    <div id="session" class="session-bar" hidden>
-      <div class="user-pill">
-        <span id="roleBadge" class="role-badge"></span>
-        <strong id="who"></strong>
+  <!-- محیط کاری داشبورد -->
+  <div id="dashboard" class="app-shell" hidden>
+    <!-- نوار کناری دسکتاپ -->
+    <aside class="sidebar" aria-label="ناوبری اصلی">
+      <div class="sidebar-top">
+        <div class="brand-lockup">
+          <svg class="brand-mark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <rect x="2" y="2" width="32" height="32" rx="9" stroke="currentColor" stroke-width="2.2"/>
+            <circle cx="18" cy="18" r="7" stroke="currentColor" stroke-width="2.2"/>
+            <circle cx="18" cy="18" r="2.6" fill="currentColor"/>
+          </svg>
+          <span class="brand-name">دوربین حرکت</span>
+        </div>
       </div>
-      <button id="changePassBtn" class="btn ghost sm" type="button">تغییر رمز</button>
-      <button id="logout" class="btn danger-ghost sm" type="button">خروج</button>
+
+      <nav class="side-nav" aria-label="بخش‌های پنل">
+        <button type="button" id="navCameras" class="nav-item active" data-view="cameras">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2.5"/><path d="M16 10.5l6-3.5v10l-6-3.5"/></svg>
+          <span>دوربین‌ها</span>
+        </button>
+        <button type="button" id="navEvents" class="nav-item" data-view="events">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 6v6l4 2"/><circle cx="12" cy="12" r="9"/></svg>
+          <span>رویدادها</span>
+        </button>
+        <button type="button" id="navUsers" class="nav-item" data-view="users" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19.5c0-3.2 2.9-5.5 6.5-5.5s6.5 2.3 6.5 5.5"/><path d="M16.5 11.5a3 3 0 100-6"/><path d="M17.5 14c2.4.5 4 2.3 4 5.5"/></svg>
+          <span>کاربران</span>
+        </button>
+        <button type="button" id="navServer" class="nav-item" data-view="server" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg>
+          <span>آرشیو و انتشار</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-meta">
+        <div class="server-box">
+          <span class="meta-label">آدرس اتصال گوشی</span>
+          <div class="server-url-row">
+            <code id="sidebarServerUrl" dir="ltr">-</code>
+            <button id="copyServerUrl" type="button" class="icon-btn sm" title="کپی آدرس سرور" aria-label="کپی آدرس سرور">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <a id="downloadApk" class="btn secondary full sm" href="/downloads/MotionCam.apk" download hidden>دانلود فایل APK اندروید</a>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="account-meta">
+          <strong id="who"></strong>
+          <span id="roleBadge" class="muted"></span>
+        </div>
+        <div class="account-actions">
+          <button id="changePassBtn" class="btn ghost sm" type="button">تغییر رمز</button>
+          <button id="logout" class="btn danger-ghost sm" type="button">خروج</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ناحیهٔ محتوای اصلی -->
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-title">
+          <h1 id="pageTitle">دوربین‌ها</h1>
+          <span id="pageMeta" class="muted">پایش زندهٔ درخواستی و کنترل دستگاه‌ها</span>
+        </div>
+        <div class="topbar-actions">
+          <button id="themeToggle" class="btn ghost sm" type="button" aria-label="تغییر حالت تاریک و روشن">پوسته روشن</button>
+          <button id="refreshBtn" class="btn secondary sm" type="button">بروزرسانی</button>
+          <button id="newCamera" class="btn primary sm" type="button">افزودن دوربین</button>
+        </div>
+      </header>
+
+      <main class="main-content">
+        <!-- نوار آمار یکپارچه بدون کارت تو در تو -->
+        <section class="kpi-strip" aria-label="خلاصهٔ وضعیت">
+          <div class="kpi-cell">
+            <span class="kpi-label">کل دوربین‌ها</span>
+            <strong id="statTotalCameras" class="kpi-num">0</strong>
+          </div>
+          <div class="kpi-cell">
+            <span class="kpi-label">آنلاین</span>
+            <strong id="statOnlineCameras" class="kpi-num accent-text">0</strong>
+          </div>
+          <div class="kpi-cell">
+            <span class="kpi-label">کلیپ‌های آرشیو</span>
+            <strong id="statTotalClips" class="kpi-num">0</strong>
+          </div>
+          <div class="kpi-cell">
+            <span class="kpi-label">رویدادهای ثبت‌شده</span>
+            <strong id="statTotalEvents" class="kpi-num">0</strong>
+          </div>
+          <div id="statUsersCell" class="kpi-cell" hidden>
+            <span class="kpi-label">کاربران سامانه</span>
+            <strong id="statTotalUsers" class="kpi-num">0</strong>
+          </div>
+        </section>
+
+        <!-- نمای دوربین‌ها -->
+        <section id="camerasView" class="view-section">
+          <div class="toolbar">
+            <input id="cameraSearch" type="search" class="search-input" placeholder="جستجوی نام دوربین...">
+            <div class="segmented" role="group" aria-label="فیلتر وضعیت دوربین">
+              <button type="button" class="seg-btn active" data-filter="all">همه</button>
+              <button type="button" class="seg-btn" data-filter="online">آنلاین</button>
+              <button type="button" class="seg-btn" data-filter="offline">آفلاین</button>
+            </div>
+            <div class="segmented" role="group" aria-label="چیدمان شبکه">
+              <button type="button" id="gridTwoBtn" class="seg-btn active">۲ ستونه</button>
+              <button type="button" id="gridOneBtn" class="seg-btn">نمای عریض</button>
+            </div>
+          </div>
+
+          <div id="cameras" class="camera-grid"></div>
+
+          <div id="empty" class="panel-card empty-state" hidden>
+            <h3>هنوز دوربینی ثبت نشده است</h3>
+            <p class="muted">با افزودن اولین دوربین، بارکد QR و کلید اختصاصی ساخته می‌شود تا اپلیکیشن اندروید به‌صورت خودکار متصل شود.</p>
+            <button id="emptyNewCamera" type="button" class="btn primary">افزودن اولین دوربین</button>
+          </div>
+        </section>
+
+        <!-- نمای رویدادها -->
+        <section id="eventsView" class="view-section" hidden>
+          <div class="toolbar">
+            <select id="eventCameraFilter" class="select-input" aria-label="فیلتر دوربین">
+              <option value="">همهٔ دوربین‌ها</option>
+            </select>
+            <button id="clearEventsBtn" type="button" class="btn danger-ghost sm">پاک‌سازی رویدادها</button>
+          </div>
+
+          <div class="panel-card table-card">
+            <div class="tablewrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>زمان</th>
+                    <th>دوربین</th>
+                    <th>نوع رویداد</th>
+                    <th>شرح</th>
+                  </tr>
+                </thead>
+                <tbody id="eventsBody"></tbody>
+              </table>
+            </div>
+            <div id="eventsEmpty" class="empty-inline" hidden>
+              هنوز رویدادی برای دوربین‌های شما ثبت نشده است.
+            </div>
+          </div>
+        </section>
+
+        <!-- نمای مدیریت کاربران (سوپرادمین) -->
+        <section id="usersView" class="view-section" hidden>
+          <div class="toolbar">
+            <input id="userSearch" type="search" class="search-input" placeholder="جستجوی نام کاربری...">
+            <button id="newUserBtn" type="button" class="btn primary sm">ساخت کاربر جدید</button>
+          </div>
+
+          <div class="panel-card table-card">
+            <div class="tablewrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>شناسه</th>
+                    <th>نام کاربری</th>
+                    <th>نقش</th>
+                    <th>وضعیت</th>
+                    <th>دوربین (آنلاین)</th>
+                    <th>عملیات</th>
+                  </tr>
+                </thead>
+                <tbody id="users"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- نمای آرشیو و انتشار APK (سوپرادمین) -->
+        <section id="serverView" class="view-section" hidden>
+          <div class="two-col">
+            <div class="panel-card">
+              <h3>فضای آرشیو ویدیوها</h3>
+              <p class="muted">حداکثر فضای مجاز نگهداری کلیپ‌های آپلودشده توسط تمام دوربین‌ها روی سرور.</p>
+              <div class="storage-meter">
+                <div class="storage-meta">
+                  <span id="storageUsedLabel">۰ مگابایت مصرف‌شده</span>
+                  <span id="storageQuotaLabel" class="mono">۱۰۲۴ MiB</span>
+                </div>
+                <div class="progress-track">
+                  <div id="storageProgressBar" class="progress-fill" style="width:0%"></div>
+                </div>
+              </div>
+              <form id="quotaForm" class="inline-form">
+                <label class="field">
+                  <span>سقف آرشیو (مبی‌بایت)</span>
+                  <input id="quotaInput" type="number" dir="ltr" min="1" max="1048576" required value="1024">
+                </label>
+                <button type="submit" class="btn primary">ذخیرهٔ سقف فضا</button>
+              </form>
+            </div>
+
+            <form id="apkForm" class="panel-card stack">
+              <h3>انتشار نسخهٔ جدید برنامهٔ اندروید</h3>
+              <p class="muted">فایل APK معتبر (حداکثر ۱۲۸ مگابایت) را بارگذاری کنید تا لینک دانلود عمومی در صفحهٔ ورود و نوار کناری فعال شود.</p>
+              <label class="field" for="apkFile">
+                <span>انتخاب فایل نصب (.apk)</span>
+                <input id="apkFile" type="file" accept=".apk" required>
+              </label>
+              <button class="btn primary" type="submit">انتشار نسخهٔ اندروید</button>
+              <p id="apkStatus" class="muted" role="status"></p>
+            </form>
+          </div>
+        </section>
+      </main>
     </div>
-  </header>
 
-  <main class="container">
-    <a id="downloadApk" class="btn secondary" href="/downloads/MotionCam.apk" download hidden>دانلود برنامهٔ اندروید (APK)</a>
-    <div id="message" class="toast" role="status" hidden></div>
+    <!-- نوار ناوبری پایین موبایل -->
+    <nav class="mobile-nav" aria-label="ناوبری موبایل">
+      <button type="button" class="mob-nav-btn active" data-view="cameras">دوربین‌ها</button>
+      <button type="button" class="mob-nav-btn" data-view="events">رویدادها</button>
+      <button type="button" id="mobNavUsers" class="mob-nav-btn" data-view="users" hidden>کاربران</button>
+      <button type="button" id="mobNavServer" class="mob-nav-btn" data-view="server" hidden>سرور</button>
+    </nav>
+  </div>
 
-    <!-- بخش ورود -->
-    <section id="auth" class="auth-wrap">
-      <div class="card auth-card">
-        <div class="eyebrow">مرکز کنترل امن</div>
-        <h1>ورود به پنل پایش</h1>
-        <p class="subtitle">برای مشاهدهٔ زندهٔ دوربین‌ها یا مدیریت کاربران وارد حساب خود شوید. ساخت حساب جدید فقط توسط سوپر ادمین انجام می‌شود.</p>
-        <form id="authForm">
-          <label>نام کاربری
-            <input id="username" dir="ltr" autocomplete="username" required minlength="3" maxlength="64" placeholder="admin">
-          </label>
-          <label>رمز عبور
-            <input id="password" dir="ltr" type="password" autocomplete="current-password" required minlength="6" maxlength="256" placeholder="••••••••">
-          </label>
-          <button type="submit" class="btn primary full">ورود به سامانه</button>
-        </form>
-        <div class="auth-hint">
-          <span>برای دریافت حساب کاربری با مدیر سامانه تماس بگیرید.</span>
-        </div>
+  <!-- دیالوگ افزودن دوربین -->
+  <dialog id="cameraDialog">
+    <div class="dialog">
+      <div class="dialog-head">
+        <h3>افزودن دوربین جدید</h3>
+        <button type="button" class="icon-btn sm" id="cancelCameraX" aria-label="بستن">×</button>
       </div>
-    </section>
+      <form id="cameraForm" class="stack">
+        <label class="field">
+          <span>نام دوربین</span>
+          <input id="cameraName" maxlength="80" required placeholder="مثلاً ورودی پارکینگ">
+        </label>
+        <label class="field">
+          <span>آدرس سرور برای بارکد QR</span>
+          <input id="cameraServerUrl" dir="ltr" required placeholder="https://camera.example.com">
+        </label>
+        <p class="field-hint">گوشی باید به این آدرس دسترسی داشته باشد. برای استفاده از اینترنت موبایل از HTTPS معتبر استفاده کنید.</p>
+        <div class="dialog-actions">
+          <button type="submit" class="btn primary">ساخت کلید و QR</button>
+          <button type="button" class="btn secondary" id="cancelCamera">انصراف</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
 
-    <!-- داشبورد اصلی -->
-    <section id="dashboard" hidden>
-      <!-- نوار آمار -->
-      <div class="stats-grid">
-        <div class="stat-card">
-          <span class="stat-label">کل دوربین‌های من</span>
-          <strong id="statTotalCameras" class="stat-value">0</strong>
-        </div>
-        <div class="stat-card">
-          <span class="stat-label">دوربین‌های آنلاین</span>
-          <strong id="statOnlineCameras" class="stat-value online-text">0</strong>
-        </div>
-        <div class="stat-card">
-          <span class="stat-label">آدرس اتصال سرور (برای گوشی)</span>
-          <strong id="statServerUrl" class="stat-value ltr-code">-</strong>
-        </div>
-        <div id="statUsersCard" class="stat-card" hidden>
-          <span class="stat-label">کل کاربران سامانه</span>
-          <strong id="statTotalUsers" class="stat-value">0</strong>
-        </div>
+  <!-- دیالوگ نمایش کلید و بارکد QR -->
+  <dialog id="pairDialog">
+    <div class="dialog pair-dialog">
+      <div class="dialog-head">
+        <h3>اتصال دوربین با بارکد QR</h3>
+        <button type="button" class="icon-btn sm" id="closePairX" aria-label="بستن">×</button>
       </div>
+      <p class="notice-text">این کلید اختصاصی فقط همین یک‌بار نمایش داده می‌شود. در اپلیکیشن اندروید به تب «اتصال و هشدار» بروید و «اسکن QR کد اتصال» را بزنید.</p>
 
-      <!-- تب‌های ناوبری (مخصوص سوپرادمین) -->
-      <div id="navTabs" class="tabs-bar" hidden>
-        <button type="button" id="tabCamerasBtn" class="tab-btn active">🎥 دوربین‌های من</button>
-        <button type="button" id="tabUsersBtn" class="tab-btn">👥 مدیریت کاربران (ویژه سوپر ادمین)</button>
-      </div>
+      <div id="qrContainer" class="qr-box" title="با اپلیکیشن اندروید اسکن کنید"></div>
 
-      <!-- نمای دوربین‌ها -->
-      <section id="camerasView">
-        <div class="pagehead">
-          <div>
-            <div class="eyebrow">پایش زندهٔ درخواستی</div>
-            <h2>دوربین‌های متصل به حساب شما</h2>
-            <p>تصویر دوربین فقط هنگام تماشای زنده ارسال می‌شود؛ بدون بیننده فقط ارتباط سبک وضعیت با سرور برقرار است.</p>
-          </div>
-          <div class="head-actions">
-            <button id="refreshBtn" class="btn secondary" type="button">↻ بروزرسانی</button>
-            <button id="newCamera" class="btn primary" type="button">＋ افزودن دوربین جدید</button>
-          </div>
-        </div>
-
-        <div class="camera-grid" id="cameras"></div>
-
-        <div id="empty" class="card empty-state" hidden>
-          <div class="empty-icon">📷</div>
-          <h3>هنوز دوربینی ثبت نکرده‌اید</h3>
-          <p>روی دکمهٔ «افزودن دوربین جدید» بزنید، سپس بارکد QR ساخته‌شده را در اپلیکیشن اندروید اسکن کنید تا تمام تنظیمات خودکار ست شوند.</p>
-        </div>
-      </section>
-
-      <!-- نمای مدیریت کاربران (سوپر ادمین) -->
-      <section id="adminView" hidden>
-        <form id="apkForm" class="card">
-          <h2>انتشار برنامهٔ اندروید</h2>
-          <label for="apkFile">فایل نصب APK (حداکثر ۱۲۸ مگابایت)</label>
-          <input id="apkFile" type="file" accept=".apk" required>
-          <button class="btn primary" type="submit">انتشار برای دانلود عمومی</button>
-          <p id="apkStatus" role="status"></p>
-        </form>
-        <div class="pagehead">
-          <div>
-            <div class="eyebrow">سطح دسترسی سوپر ادمین</div>
-            <h2>مدیریت حساب‌های کاربری</h2>
-            <p>فقط شما (سوپر ادمین) اجازهٔ ساخت کاربر جدید، مسدودسازی، بازنشانی رمز عبور یا حذف کاربران را دارید. حریم خصوصی تصویر دوربین هر کاربر برای خودش محفوظ است.</p>
-          </div>
-          <div class="head-actions">
-            <button id="newUserBtn" class="btn primary" type="button">＋ ساخت کاربر جدید</button>
-          </div>
-        </div>
-
-        <div class="card table-card">
-          <div class="table-toolbar">
-            <input id="userSearch" type="search" placeholder="جستجوی نام کاربری..." class="search-input">
-          </div>
-          <div class="tablewrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>شناسه</th>
-                  <th>نام کاربری</th>
-                  <th>نقش</th>
-                  <th>وضعیت حساب</th>
-                  <th>دوربین‌ها (آنلاین)</th>
-                  <th>عملیات مدیریتی</th>
-                </tr>
-              </thead>
-              <tbody id="users"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-    </section>
-
-    <!-- دیالوگ افزودن دوربین -->
-    <dialog id="cameraDialog">
-      <div class="dialog">
-        <div class="dialog-head">
-          <h3>افزودن دوربین جدید</h3>
-        </div>
-        <form id="cameraForm">
-          <label>نام دوربین (در پنل و گوشی نمایش داده می‌شود)
-            <input id="cameraName" maxlength="80" required placeholder="مثلاً دوربین ورودی پارکینگ">
-          </label>
-          <label>آدرس سرور برای درج در QR Code (قابل ویرایش در صورت داشتن IP/دامنه خاص)
-            <input id="cameraServerUrl" dir="ltr" required placeholder="https://camera.example.com:8444">
-          </label>
-          <small class="field-hint">گوشی باید به این آدرس HTTPS با گواهی معتبر دسترسی داشته باشد. آدرس localhost برای گوشی قابل استفاده نیست.</small>
-          <div class="row dialog-actions">
-            <button type="submit" class="btn primary">ساخت کلید و QR Code</button>
-            <button type="button" class="btn secondary" id="cancelCamera">انصراف</button>
-          </div>
-        </form>
-      </div>
-    </dialog>
-
-    <!-- دیالوگ نمایش کلید و QR Code -->
-    <dialog id="pairDialog">
-      <div class="dialog pair-dialog">
-        <div class="dialog-head">
-          <h3>بارکد و کلید اتصال دوربین</h3>
-        </div>
-        <p class="warn-note">این کلید امنیتی فقط همین یک‌بار نمایش داده می‌شود. در اپلیکیشن اندروید به تب <strong>«هشدار و زنده»</strong> بروید و دکمهٔ <strong>«اسکن QR کد»</strong> را بزنید.</p>
-
-        <div id="qrContainer" class="qr-box" title="با اپلیکیشن اندروید اسکن کنید"></div>
-
-        <label>آدرس سرور (برای تغییر لحظه‌ای آدرس داخل QR کد ویرایش کنید)
+      <div class="stack">
+        <label class="field">
+          <span>آدرس سرور (قابل ویرایش برای بازسازی QR)</span>
           <div class="input-group">
             <input id="pairServerUrl" dir="ltr">
             <button type="button" id="updateQrUrl" class="btn secondary sm">بروزرسانی QR</button>
           </div>
         </label>
-
-        <label>نام دوربین
+        <label class="field">
+          <span>نام دوربین</span>
           <input id="pairCameraName" readonly>
         </label>
-
-        <label>کلید اختصاصی ۶۴ کاراکتری
-          <input id="pairToken" dir="ltr" readonly class="code-input">
+        <label class="field">
+          <span>کلید ۶۴ کاراکتری</span>
+          <input id="pairToken" dir="ltr" readonly class="mono">
         </label>
+      </div>
 
-        <div class="row dialog-actions">
-          <button id="copyToken" type="button" class="btn secondary">کپی کلید</button>
-          <button id="copyAllConfig" type="button" class="btn secondary">کپی بستهٔ کامل (JSON)</button>
-          <button id="closePair" type="button" class="btn primary">انجام شد / بستن</button>
+      <div class="dialog-actions">
+        <button id="copyToken" type="button" class="btn secondary">کپی کلید</button>
+        <button id="copyAllConfig" type="button" class="btn secondary">کپی بسته JSON</button>
+        <button id="closePair" type="button" class="btn primary">انجام شد</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- دیالوگ آرشیو ویدیوها و پخش‌کننده داخلی -->
+  <dialog id="clipsDialog" class="dialog-wide">
+    <div class="dialog">
+      <div class="dialog-head">
+        <h3 id="clipsTitle">آرشیو فیلم‌های سرور</h3>
+        <button type="button" class="icon-btn sm" id="closeClips" aria-label="بستن">×</button>
+      </div>
+      <div id="clipPlayerWrap" class="clip-player" hidden>
+        <video id="clipVideo" controls playsinline></video>
+        <div class="clip-player-bar">
+          <span id="clipPlayerName" class="muted mono"></span>
+          <a id="clipDownloadLink" class="btn secondary sm" download>دانلود MP4</a>
         </div>
       </div>
-    </dialog>
+      <div id="clipsList" class="clips-list"></div>
+      <div id="clipsEmpty" class="empty-inline" hidden>هنوز فیلمی از این دوربین روی سرور ذخیره نشده است.</div>
+    </div>
+  </dialog>
 
-    <!-- دیالوگ ساخت کاربر توسط سوپرادمین -->
-    <dialog id="userDialog">
-      <div class="dialog">
-        <div class="dialog-head">
-          <h3>ساخت حساب کاربری جدید</h3>
-        </div>
-        <form id="userForm">
-          <label>نام کاربری (حروف انگلیسی و اعداد)
-            <input id="newUsername" dir="ltr" required minlength="3" maxlength="64" placeholder="مثلاً operator1">
-          </label>
-          <label>رمز عبور اولیه (حداقل ۶ کاراکتر)
-            <input id="newUserPassword" dir="ltr" type="password" required minlength="6" maxlength="256" placeholder="حداقل ۶ کاراکتر">
-          </label>
-          <div class="row dialog-actions">
-            <button type="submit" class="btn primary">ایجاد کاربر</button>
-            <button type="button" class="btn secondary" id="cancelUser">انصراف</button>
-          </div>
-        </form>
+  <!-- دیالوگ تغییر نام دوربین -->
+  <dialog id="renameDialog">
+    <div class="dialog">
+      <div class="dialog-head">
+        <h3>تغییر نام دوربین</h3>
+        <button type="button" class="icon-btn sm" id="cancelRenameX" aria-label="بستن">×</button>
       </div>
-    </dialog>
+      <form id="renameForm" class="stack">
+        <input type="hidden" id="renameCameraId">
+        <label class="field">
+          <span>نام جدید</span>
+          <input id="renameCameraInput" maxlength="80" required>
+        </label>
+        <div class="dialog-actions">
+          <button type="submit" class="btn primary">ذخیره نام</button>
+          <button type="button" class="btn secondary" id="cancelRename">انصراف</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
 
-    <!-- دیالوگ تغییر رمز عبور کاربر توسط سوپرادمین -->
-    <dialog id="resetPassDialog">
-      <div class="dialog">
-        <div class="dialog-head">
-          <h3 id="resetPassTitle">بازنشانی رمز عبور کاربر</h3>
-        </div>
-        <form id="resetPassForm">
-          <input type="hidden" id="resetUserId">
-          <label>رمز عبور جدید (حداقل ۶ کاراکتر)
-            <input id="resetUserPassword" dir="ltr" type="password" required minlength="6" maxlength="256" placeholder="رمز عبور جدید">
-          </label>
-          <div class="row dialog-actions">
-            <button type="submit" class="btn primary">ذخیرهٔ رمز جدید</button>
-            <button type="button" class="btn secondary" id="cancelResetPass">انصراف</button>
-          </div>
-        </form>
+  <!-- دیالوگ صدور کلید جدید -->
+  <dialog id="rotateDialog">
+    <div class="dialog">
+      <div class="dialog-head">
+        <h3>صدور کلید و QR جدید</h3>
+        <button type="button" class="icon-btn sm" id="cancelRotateX" aria-label="بستن">×</button>
       </div>
-    </dialog>
+      <p class="notice-text">با ساخت کلید جدید، کلید قبلی فوراً باطل می‌شود و باید QR جدید را روی گوشی اسکن کنید.</p>
+      <form id="rotateForm" class="stack">
+        <input type="hidden" id="rotateCameraId">
+        <label class="field">
+          <span>آدرس سرور قابل دسترس برای گوشی</span>
+          <input id="rotateServerUrl" dir="ltr" required>
+        </label>
+        <div class="dialog-actions">
+          <button type="submit" class="btn primary">صدور کلید جدید</button>
+          <button type="button" class="btn secondary" id="cancelRotate">انصراف</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
 
-    <!-- دیالوگ تغییر رمز عبور خود کاربر/ادمین -->
-    <dialog id="myPassDialog">
-      <div class="dialog">
-        <div class="dialog-head">
-          <h3>تغییر رمز عبور حساب من</h3>
-        </div>
-        <form id="myPassForm">
-          <label>رمز عبور فعلی
-            <input id="currentPassInput" dir="ltr" type="password" required minlength="6" maxlength="256">
-          </label>
-          <label>رمز عبور جدید (حداقل ۶ کاراکتر)
-            <input id="newPassInput" dir="ltr" type="password" required minlength="6" maxlength="256">
-          </label>
-          <div class="row dialog-actions">
-            <button type="submit" class="btn primary">بروزرسانی رمز</button>
-            <button type="button" class="btn secondary" id="cancelMyPass">انصراف</button>
-          </div>
-        </form>
+  <!-- دیالوگ تأیید عملیات حساس -->
+  <dialog id="confirmDialog">
+    <div class="dialog">
+      <div class="dialog-head">
+        <h3 id="confirmTitle">تأیید عملیات</h3>
+        <button type="button" class="icon-btn sm" id="cancelConfirmX" aria-label="بستن">×</button>
       </div>
-    </dialog>
-  </main>
+      <p id="confirmBody" class="muted"></p>
+      <div class="dialog-actions">
+        <button id="confirmOkBtn" type="button" class="btn danger">تأیید و ادامه</button>
+        <button id="confirmCancelBtn" type="button" class="btn secondary">انصراف</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- دیالوگ ساخت کاربر توسط سوپرادمین -->
+  <dialog id="userDialog">
+    <div class="dialog">
+      <div class="dialog-head">
+        <h3>ساخت حساب کاربری جدید</h3>
+        <button type="button" class="icon-btn sm" id="cancelUserX" aria-label="بستن">×</button>
+      </div>
+      <form id="userForm" class="stack">
+        <label class="field">
+          <span>نام کاربری (حروف انگلیسی و اعداد)</span>
+          <input id="newUsername" dir="ltr" required minlength="3" maxlength="64" placeholder="operator1">
+        </label>
+        <label class="field">
+          <span>رمز عبور اولیه (حداقل ۶ کاراکتر)</span>
+          <input id="newUserPassword" dir="ltr" type="password" required minlength="6" maxlength="256" placeholder="••••••••">
+        </label>
+        <div class="dialog-actions">
+          <button type="submit" class="btn primary">ایجاد کاربر</button>
+          <button type="button" class="btn secondary" id="cancelUser">انصراف</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- دیالوگ تغییر رمز عبور کاربر توسط سوپرادمین -->
+  <dialog id="resetPassDialog">
+    <div class="dialog">
+      <div class="dialog-head">
+        <h3 id="resetPassTitle">بازنشانی رمز عبور کاربر</h3>
+        <button type="button" class="icon-btn sm" id="cancelResetPassX" aria-label="بستن">×</button>
+      </div>
+      <form id="resetPassForm" class="stack">
+        <input type="hidden" id="resetUserId">
+        <label class="field">
+          <span>رمز عبور جدید (حداقل ۶ کاراکتر)</span>
+          <input id="resetUserPassword" dir="ltr" type="password" required minlength="6" maxlength="256" placeholder="••••••••">
+        </label>
+        <div class="dialog-actions">
+          <button type="submit" class="btn primary">ذخیره رمز جدید</button>
+          <button type="button" class="btn secondary" id="cancelResetPass">انصراف</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- دیالوگ تغییر رمز عبور خود کاربر/ادمین -->
+  <dialog id="myPassDialog">
+    <div class="dialog">
+      <div class="dialog-head">
+        <h3>تغییر رمز عبور حساب من</h3>
+        <button type="button" class="icon-btn sm" id="cancelMyPassX" aria-label="بستن">×</button>
+      </div>
+      <form id="myPassForm" class="stack">
+        <label class="field">
+          <span>رمز عبور فعلی</span>
+          <input id="currentPassInput" dir="ltr" type="password" required minlength="6" maxlength="256">
+        </label>
+        <label class="field">
+          <span>رمز عبور جدید (حداقل ۶ کاراکتر)</span>
+          <input id="newPassInput" dir="ltr" type="password" required minlength="6" maxlength="256">
+        </label>
+        <div class="dialog-actions">
+          <button type="submit" class="btn primary">بروزرسانی رمز</button>
+          <button type="button" class="btn secondary" id="cancelMyPass">انصراف</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
 
   <script src="/site.js" defer></script>
 </body>

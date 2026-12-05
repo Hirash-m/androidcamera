@@ -1,0 +1,5 @@
+{
+  "name": "MotionCam Command Center",
+  "description": "Centralized motion camera live monitoring, QR pairing, clip archive, and user management panel.",
+  "requestFramePermissions": []
+}
